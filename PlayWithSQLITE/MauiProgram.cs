@@ -23,13 +23,8 @@ namespace PlayWithSQLITE
 				.RegisterViewModels()
 				.RegisterViews();
 
-			// =====================================================================
-			// 💡 שלב 5 — רישום שירות מסד הנתונים ב-DI Container (ראו מדריך 05):
-			// =====================================================================
-			// כדי שה-ViewModels יקבלו אוטומטית את שירות מסד הנתונים בבנאי שלהם,
-			// עלינו לרשום את הממשק IDatabaseService מול המימוש הקונקרטי DatabaseService בתוך builder.Services.
-			// חשבו: איזה מחזור חיים (Lifetime) מתאים לשירות מסד נתונים — AddSingleton או AddTransient? ומדוע?
-			// TODO (Student - שלב 5): הוסיפו כאן את שורת הרישום של IDatabaseService מול DatabaseService.
+			// שירות מסד הנתונים — Singleton (מופע יחיד משותף לכל חיי האפליקציה)
+			builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
 
 #if DEBUG
 			builder.Logging.AddDebug();
