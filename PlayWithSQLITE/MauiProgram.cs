@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG && (ANDROID || IOS || MACCATALYST || WINDOWS)
 using Microsoft.Maui.DevFlow.Agent;
 #endif
 using Microsoft.Extensions.Logging;
@@ -30,7 +30,7 @@ namespace PlayWithSQLITE
 			builder.Logging.AddDebug();
 #endif
 
-#if DEBUG
+#if DEBUG && (ANDROID || IOS || MACCATALYST || WINDOWS)
 			builder.AddMauiDevFlowAgent();
 #endif
 			return builder.Build();
