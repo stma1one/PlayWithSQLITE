@@ -25,6 +25,76 @@ from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, NameObje
 
 REL_PDF_SENTINEL = "https://rel-pdf.local/?p="
 
+COPYRIGHT_NOTICE = (
+    "נוצר ונערך על ידי טל סימון tal.simon@gmail.com. "
+    "אין רשות לעשות שימוש לא מורשה כגון העתקה/שינוי/עריכה בתוכן ללא אישור."
+)
+
+COPYRIGHT_FOOTER_HTML = (
+    '<div style="width:100%; font-family:\'Segoe UI\',Tahoma,Arial,sans-serif; font-size:7pt; '
+    'color:#475569; border-top:0.5pt solid #cbd5e1; padding:3px 12mm 0 12mm; '
+    'display:flex; justify-content:space-between; align-items:center; direction:rtl; box-sizing:border-box;">'
+    '<span style="text-align:right;">נוצר ונערך על ידי טל סימון '
+    '<span dir="ltr" style="unicode-bidi:isolate;">tal.simon@gmail.com</span>. '
+    'אין רשות לעשות שימוש לא מורשה כגון העתקה/שינוי/עריכה בתוכן ללא אישור.</span>'
+    '<span dir="ltr" style="font-weight:700; color:#64748b; white-space:nowrap; margin-right:8px;">'
+    '<span class="pageNumber"></span> / <span class="totalPages"></span></span>'
+    '</div>'
+)
+
+GUIDE_COVER_META = {
+    "00-Master-Assignment": ("מסמך המשימה הראשי", "main", "מפת הדרכים המלאה לבניית מערכת ניהול בית ספר מרובת-טבלאות ב-SQLite ו-.NET MAUI"),
+    "00b-How-To-Run-Tests": ("מדריך הכנה — שלב 0ב", "main", "קריאה, הפעלה, ניתוח תוצאות וכתיבת בדיקות יחידה ב-xUnit v3"),
+    "01-Nuget-Packages-And-Models": ("שלב 1 מתוך 6", "step-01-packages-and-models", "התקנת חבילות NuGet יציבות, תרשים ERD, קשרי 1:N ו-M:N, CascadeOperation וקישוט 4 המודלים"),
+    "02-Database-Connection-And-Basic-CRUD": ("שלב 2 מתוך 6", "step-02-constants-and-basic-crud", "מחלקת Constants, הבנת IDatabaseService, אתחול פנימי אוטומטי (InitDBAsync) ו-CRUD בסיסי"),
+    "03-Table-Relationships": ("שלב 3 מתוך 6", "step-03-relationships", "טעינת קשרי גומלין עם SQLiteNetExtensions.Async, מניעת כפילות רישום ומחיקה ללא רשומות יתומות"),
+    "04-Advanced-Queries-Aggregations": ("שלב 4 מתוך 6", "step-04-queries-aggregations-join", "סדר ביצוע SQL, פירוק INNER/LEFT JOIN, GROUP BY, אגרגציות ודפדוף Skip/Take"),
+    "05-DI-And-ViewModel-Commands": ("שלב 5 מתוך 6", "step-05-di-and-viewmodels", "רישום שירות המסד ב-DI Container, פקודות ICommand ב-Vanilla MVVM ומימוש דפדוף"),
+    "06-Testing-And-Verification": ("שלב 6 מתוך 6", "step-06-full-solution", "אימות מלא של המערכת, הרצת 13 בדיקות xUnit v3 ובדיקה חיה באמולטור"),
+}
+
+
+def build_guide_cover_html(stem: str, title: str) -> str:
+    badge, branch, summary = GUIDE_COVER_META.get(
+        stem,
+        ("מדריך לימוד — PlayWithSQLITE", "main", "פרויקט .NET MAUI ו-SQLite מרובה-טבלאות"),
+    )
+    clean_title = re.sub(r'`([^`]+)`', r'<code>\1</code>', html.escape(title))
+    safe_summary = re.sub(r'\b(1:N|M:N|1:1)\b', r'<span dir="ltr" style="unicode-bidi:isolate;">\1</span>', html.escape(summary))
+    return f"""
+    <section class="guide-cover-page">
+      <div class="cover-top">
+        <div class="cover-org-pill">.NET MAUI &amp; SQLite — מערכת ניהול בית ספר (PlayWithSQLITE)</div>
+        <div class="cover-stage-badge">{html.escape(badge)}</div>
+      </div>
+      <div class="cover-center">
+        <h1 class="cover-title">{clean_title}</h1>
+        <p class="cover-subtitle">{safe_summary}</p>
+        <div class="cover-meta-grid">
+          <div class="cover-meta-card">
+            <div class="cover-meta-label">פרויקט לימוד</div>
+            <div class="cover-meta-value" dir="ltr">PlayWithSQLITE (.NET 10 MAUI)</div>
+          </div>
+          <div class="cover-meta-card">
+            <div class="cover-meta-label">ענף Git להשוואה</div>
+            <div class="cover-meta-value" dir="ltr"><code>{html.escape(branch)}</code></div>
+          </div>
+          <div class="cover-meta-card">
+            <div class="cover-meta-label">טכנולוגיות ליבה</div>
+            <div class="cover-meta-value" dir="ltr">SQLite · SQLiteNetExtensions · xUnit v3</div>
+          </div>
+          <div class="cover-meta-card">
+            <div class="cover-meta-label">מחבר ועורך</div>
+            <div class="cover-meta-value">טל סימון (<span dir="ltr">tal.simon@gmail.com</span>)</div>
+          </div>
+        </div>
+      </div>
+      <div class="cover-bottom">
+        <div class="cover-copyright">{html.escape(COPYRIGHT_NOTICE)}</div>
+      </div>
+    </section>
+    """
+
 # Ensure UTF-8 output on Windows consoles
 if sys.platform == "win32":
     try:
@@ -145,21 +215,7 @@ def build_html_document(title: str, body_html: str, subtitle: str = "") -> str:
 
     @page {{
       size: A4;
-      margin: 15mm 14mm 16mm 14mm;
-      @bottom-left {{
-        content: ".NET MAUI & SQLite — תיעוד ומדריכים";
-        font-family: 'Assistant', 'Segoe UI', sans-serif;
-        font-size: 8.5pt;
-        color: #64748b;
-        direction: rtl;
-      }}
-      @bottom-right {{
-        content: counter(page);
-        font-family: 'Assistant', 'Segoe UI', sans-serif;
-        font-size: 8.5pt;
-        color: #64748b;
-        font-weight: bold;
-      }}
+      margin: 14mm 12mm 18mm 12mm;
     }}
 
     * {{
@@ -183,6 +239,154 @@ def build_html_document(title: str, body_html: str, subtitle: str = "") -> str:
       border-bottom: 2px solid var(--primary);
       padding-bottom: 12px;
       margin-bottom: 22px;
+    }}
+
+    /* Dedicated Guide Cover Page */
+    .guide-cover-page {{
+      min-height: 242mm;
+      max-height: 254mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16mm 12mm 10mm 12mm;
+      border: 2px solid #bae6fd;
+      border-top: 8px solid var(--primary);
+      border-radius: 14px;
+      background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 38%, #f8fafc 100%);
+      page-break-after: always;
+      break-after: page;
+    }}
+
+    .cover-top {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }}
+
+    .cover-org-pill {{
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 700;
+      font-size: 9.5pt;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid #7dd3fc;
+    }}
+
+    .cover-stage-badge {{
+      background: #0284c7;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 10pt;
+      padding: 5px 14px;
+      border-radius: 999px;
+    }}
+
+    .cover-center {{
+      margin: auto 0;
+      text-align: center;
+    }}
+
+    .cover-title {{
+      font-size: 22pt;
+      line-height: 1.35;
+      color: #0c4a6e;
+      font-weight: 800;
+      border: none;
+      margin: 0 0 14px 0;
+      padding: 0;
+    }}
+
+    .cover-subtitle {{
+      font-size: 12pt;
+      color: #334155;
+      font-weight: 600;
+      max-width: 90%;
+      margin: 0 auto 24px auto;
+      line-height: 1.6;
+    }}
+
+    .cover-meta-grid {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      text-align: right;
+      margin-top: 12px;
+    }}
+
+    .cover-meta-card {{
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-right: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }}
+
+    .cover-meta-label {{
+      font-size: 8.5pt;
+      color: #64748b;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }}
+
+    .cover-meta-value {{
+      font-size: 9.5pt;
+      color: #0f172a;
+      font-weight: 600;
+    }}
+
+    .cover-bottom {{
+      border-top: 1px solid #cbd5e1;
+      padding-top: 10px;
+      text-align: center;
+    }}
+
+    .cover-copyright {{
+      font-size: 8.2pt;
+      color: #475569;
+      font-weight: 600;
+    }}
+
+    /* Print-safe diff <pre> with <mark> highlights (v1.8.1 standard) */
+    pre.code-diff {{
+      direction: ltr;
+      text-align: left;
+      margin: 12px 0;
+      padding: 10px 14px;
+      background: #f8fafc;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-family: 'Fira Code', Consolas, Monaco, monospace;
+      font-size: 8.4pt;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      break-inside: auto;
+      page-break-inside: auto;
+    }}
+
+    pre.code-diff code {{
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      unicode-bidi: normal;
+    }}
+
+    pre.code-diff mark, mark {{
+      background: #fef08a;
+      color: #0f172a;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
     }}
 
     .doc-header h1 {{
@@ -548,18 +752,22 @@ def rewrite_pdf_relative_links(pdf_path: Path) -> int:
     return converted
 
 
-def convert_markdown_to_pdf(page, md_file: Path, output_pdf: Path, learning_dir: Path):
+def convert_markdown_to_pdf(page, md_file: Path, output_pdf: Path, learning_dir: Path, include_cover: bool = False):
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
     md_text = md_file.read_text(encoding="utf-8", errors="ignore")
     title_match = re.search(r'^#\s+(.+)$', md_text, re.MULTILINE)
     title = title_match.group(1).strip() if title_match else md_file.stem
 
+    body_md = re.sub(r'^#\s+.*?\n', '', md_text, count=1) if include_cover else md_text
     md = MarkdownIt("commonmark", {"html": True, "highlight": highlight_code}).enable("table")
-    html_body = md.render(md_text)
+    html_body = md.render(body_md)
     html_body = transform_callouts(html_body)
     html_body = embed_images(html_body, md_file.parent, learning_dir)
     html_body = protect_table_identifiers(html_body)
     html_body = encode_relative_pdf_links(html_body)
+
+    if include_cover:
+        html_body = build_guide_cover_html(md_file.stem, title) + "\n" + html_body
 
     full_html = build_html_document(title=title, body_html=html_body)
 
@@ -572,7 +780,10 @@ def convert_markdown_to_pdf(page, md_file: Path, output_pdf: Path, learning_dir:
             path=str(output_pdf),
             format="A4",
             print_background=True,
-            margin={"top": "14mm", "bottom": "14mm", "left": "12mm", "right": "12mm"}
+            display_header_footer=True,
+            header_template="<div></div>",
+            footer_template=COPYRIGHT_FOOTER_HTML,
+            margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"}
         )
         rel_count = rewrite_pdf_relative_links(output_pdf)
         rel_note = f", {rel_count} relative PDF links" if rel_count else ""
@@ -627,7 +838,10 @@ def convert_html_to_pdf(page, html_file: Path, output_pdf: Path):
             format="A4",
             landscape=True,
             print_background=True,
-            margin={"top": "10mm", "bottom": "10mm", "left": "10mm", "right": "10mm"}
+            display_header_footer=True,
+            header_template="<div></div>",
+            footer_template=COPYRIGHT_FOOTER_HTML,
+            margin={"top": "10mm", "bottom": "16mm", "left": "10mm", "right": "10mm"}
         )
     finally:
         if temp_html.exists():
@@ -680,7 +894,10 @@ def convert_mmd_to_pdf(page, mmd_file: Path, output_pdf: Path, learning_dir: Pat
             path=str(output_pdf),
             format="A4",
             print_background=True,
-            margin={"top": "14mm", "bottom": "14mm", "left": "12mm", "right": "12mm"}
+            display_header_footer=True,
+            header_template="<div></div>",
+            footer_template=COPYRIGHT_FOOTER_HTML,
+            margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"}
         )
     finally:
         if temp_html.exists():
@@ -739,7 +956,7 @@ def main():
                 root_pdf = root_docs / f"{g_file.stem}.pdf"
 
             tmp_pdf = root_docs / f"_{g_file.stem}.tmp.pdf"
-            convert_markdown_to_pdf(page, g_file, tmp_pdf, learning_dir)
+            convert_markdown_to_pdf(page, g_file, tmp_pdf, learning_dir, include_cover=True)
             safe_copy(tmp_pdf, root_pdf)
             safe_copy(tmp_pdf, maui_pdf)
             if tmp_pdf.exists():
@@ -747,6 +964,25 @@ def main():
 
         print("\n[2/3] Converting Diagram Markdown & HTML files...")
         for d_md in diagram_md_files:
+            # Keep Architecture-Diagram-Prompts.md in Learning/ only; remove from MAUI Docs
+            if "architecture-diagram-prompts" in d_md.stem.lower():
+                for stale in (maui_docs / f"{d_md.stem}.pdf", maui_docs / "Diagrams" / f"{d_md.stem}.pdf"):
+                    if stale.exists():
+                        try:
+                            stale.unlink()
+                            print(f"  [REMOVED FROM MAUI DOCS] {stale.name}")
+                        except Exception:
+                            pass
+                root_pdf = root_docs / f"{d_md.stem}.pdf"
+                root_sub_pdf = root_docs / "Diagrams" / f"{d_md.stem}.pdf"
+                tmp_pdf = root_docs / f"_{d_md.stem}.tmp.pdf"
+                convert_markdown_to_pdf(page, d_md, tmp_pdf, learning_dir)
+                safe_copy(tmp_pdf, root_pdf)
+                safe_copy(tmp_pdf, root_sub_pdf)
+                if tmp_pdf.exists():
+                    tmp_pdf.unlink()
+                continue
+
             maui_pdf = maui_docs / f"{d_md.stem}.pdf"
             maui_sub_pdf = maui_docs / "Diagrams" / f"{d_md.stem}.pdf"
             root_pdf = root_docs / f"{d_md.stem}.pdf"
