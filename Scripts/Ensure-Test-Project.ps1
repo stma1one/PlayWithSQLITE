@@ -1,10 +1,45 @@
 param(
-    [string]$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
+    [Parameter(Position = 0)]
+    [string]$ProjectRoot = "",
     [switch]$SkipTests,
-    [switch]$DryRun
+    [switch]$Offline,
+    [switch]$DryRun,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$RemainingArgs
 )
 
 $ErrorActionPreference = "Stop"
+$DefaultRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+
+$extraTokens = New-Object System.Collections.Generic.List[string]
+if ($ProjectRoot -and $ProjectRoot.StartsWith("-")) {
+    $extraTokens.Add($ProjectRoot)
+    $ProjectRoot = ""
+}
+if ($RemainingArgs) {
+    foreach ($arg in $RemainingArgs) {
+        if ($null -ne $arg -and $arg -ne "") { $extraTokens.Add([string]$arg) }
+    }
+}
+for ($i = 0; $i -lt $extraTokens.Count; $i++) {
+    $tok = $extraTokens[$i].Trim()
+    switch -Regex ($tok) {
+        '^(--project-root|-ProjectRoot)$' {
+            if (($i + 1) -lt $extraTokens.Count) { $i++; $ProjectRoot = $extraTokens[$i] }
+            continue
+        }
+        '^--project-root=(.+)$' { $ProjectRoot = $Matches[1]; continue }
+        '^(--skip-tests|-SkipTests)$' { $SkipTests = $true; continue }
+        '^(--offline|-Offline)$' { $Offline = $true; continue }
+        '^(--dry-run|-DryRun)$' { $DryRun = $true; continue }
+        default {
+            if (-not $tok.StartsWith("-") -and -not $ProjectRoot) { $ProjectRoot = $tok }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ProjectRoot)) { $ProjectRoot = $DefaultRoot }
+if (Test-Path -LiteralPath $ProjectRoot) { $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path }
+if ($ProjectRoot.Length -gt 3) { $ProjectRoot = $ProjectRoot.TrimEnd('\', '/') }
 
 $modeFile = Join-Path $ProjectRoot ".agents\MAUI-Agent-Mode.json"
 if (Test-Path -LiteralPath $modeFile) {
@@ -22,18 +57,51 @@ if ($SkipTests -or ($env:MAUI_SKIP_TESTS -match '^(1|true|yes)$')) {
     exit 0
 }
 
-$scriptPath = Join-Path $PSScriptRoot "Ensure-Test-Project.py"
-foreach ($candidate in @("python3", "python", "py")) {
-    $cmd = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) {
-        $pyArgs = @()
-        if ($candidate -eq "py") { $pyArgs += "-3" }
-        $pyArgs += @($scriptPath, "--project-root", $ProjectRoot)
-        if ($SkipTests) { $pyArgs += "--skip-tests" }
-        if ($DryRun) { $pyArgs += "--dry-run" }
-        & $cmd.Source @pyArgs
-        if ($LASTEXITCODE -eq 0) { exit 0 }
+function Find-WorkingPython3 {
+    foreach ($candidate in @("python", "python3", "py")) {
+        $cmds = @(Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue)
+        foreach ($cmd in $cmds) {
+            if ($cmd.Source -match '[\\/]Microsoft[\\/]WindowsApps[\\/]') { continue }
+            try {
+                if ($candidate -eq "py") {
+                    & $cmd.Source -3 -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+                    if ($LASTEXITCODE -eq 0) { return ,@($cmd.Source, "-3") }
+                } else {
+                    & $cmd.Source -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+                    if ($LASTEXITCODE -eq 0) { return ,@($cmd.Source) }
+                }
+            } catch {}
+        }
     }
+    $localPaths = @()
+    $localPaths += Get-ChildItem -Path "C:\Python3*\python.exe" -ErrorAction SilentlyContinue
+    if ($env:LocalAppData) {
+        $localPaths += Get-ChildItem -Path (Join-Path $env:LocalAppData "Programs\Python\Python3*\python.exe") -ErrorAction SilentlyContinue
+    }
+    if ($env:ProgramFiles) {
+        $localPaths += Get-ChildItem -Path (Join-Path $env:ProgramFiles "Python3*\python.exe") -ErrorAction SilentlyContinue
+    }
+    foreach ($exe in ($localPaths | Sort-Object FullName -Descending)) {
+        try {
+            & $exe.FullName -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+            if ($LASTEXITCODE -eq 0) { return ,@($exe.FullName) }
+        } catch {}
+    }
+    return $null
+}
+
+$scriptPath = Join-Path $PSScriptRoot "Ensure-Test-Project.py"
+$pythonSpec = @(Find-WorkingPython3 | Where-Object { $null -ne $_ -and $_ -ne "" })
+if ($pythonSpec.Count -gt 0 -and (Test-Path -LiteralPath $scriptPath)) {
+    $pyExe = [string]$pythonSpec[0]
+    $pyArgs = @()
+    if ($pythonSpec.Count -gt 1) { $pyArgs += $pythonSpec[1..($pythonSpec.Count - 1)] }
+    $pyArgs += @($scriptPath, "--project-root", $ProjectRoot)
+    if ($SkipTests) { $pyArgs += "--skip-tests" }
+    if ($Offline) { $pyArgs += "--offline" }
+    if ($DryRun) { $pyArgs += "--dry-run" }
+    & $pyExe @pyArgs
+    exit $LASTEXITCODE
 }
 
 # Native PowerShell fallback when Python is unavailable
@@ -83,6 +151,15 @@ $testCsproj = Join-Path $testDir "$appName.Tests.csproj"
 if (-not (Test-Path -LiteralPath $testCsproj) -and (-not $DryRun)) {
     New-Item -ItemType Directory -Force -Path $testDir | Out-Null
     $relMaui = [IO.Path]::GetRelativePath($testDir, $mauiCsproj.FullName)
+    $xunitVer = "4.0.3"
+    $runnerVer = "4.0.1"
+    $sdkVer = "18.12.0"
+    $covVer = "10.1.1"
+    try {
+        $r = Invoke-RestMethod -Uri "https://api.nuget.org/v3-flatcontainer/xunit.v3/index.json" -TimeoutSec 3
+        $s = @($r.versions | Where-Object { $_ -notmatch '-' })
+        if ($s.Count -gt 0) { $xunitVer = $s[-1] }
+    } catch {}
     $xml = @"
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -90,15 +167,16 @@ if (-not (Test-Path -LiteralPath $testCsproj) -and (-not $DryRun)) {
     <TargetFramework>$baseTfm</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="6.0.2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
-    <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="coverlet.collector" Version="$covVer" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$sdkVer" />
+    <PackageReference Include="xunit.v3" Version="$xunitVer" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="$runnerVer" />
   </ItemGroup>
 
   <ItemGroup>
@@ -112,6 +190,10 @@ if (-not (Test-Path -LiteralPath $testCsproj) -and (-not $DryRun)) {
 </Project>
 "@
     [IO.File]::WriteAllText($testCsproj, ($xml -replace "`r`n", "`n"), [Text.UTF8Encoding]::new($false))
+    $globalJson = Join-Path $resolvedRoot "global.json"
+    if (-not (Test-Path -LiteralPath $globalJson)) {
+        [IO.File]::WriteAllText($globalJson, "{`n  `"test`": {`n    `"runner`": `"Microsoft.Testing.Platform`"`n  }`n}`n", [Text.UTF8Encoding]::new($false))
+    }
     $smokeFile = Join-Path $testDir "ArchitectureSmokeTests.cs"
     if (-not (Test-Path -LiteralPath $smokeFile)) {
         $smokeCs = @"

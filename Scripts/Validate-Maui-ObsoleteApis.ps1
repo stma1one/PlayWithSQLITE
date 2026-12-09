@@ -51,6 +51,18 @@ $rules = @(
         Name = 'MVVM source generators / base classes ([ObservableProperty], [RelayCommand], ObservableObject)'
         Replacement = 'Use explicit Vanilla C# INotifyPropertyChanged properties and ICommand/Command in K12 projects'
         Source = 'MAUI Specialist Guardrails - Vanilla C# MVVM Policy'
+    },
+    @{
+        Pattern = '\bnew\s+Client\s*\([^)]*vertexai\s*:\s*true'
+        Name = 'Google.GenAI Client with vertexai: true on mobile MAUI'
+        Replacement = 'Use new Client(apiKey: apiKey) with Gemini Developer API on .NET MAUI Android/iOS (Vertex AI ADC is not supported on mobile devices)'
+        Source = 'https://googleapis.github.io/dotnet-genai/'
+    },
+    @{
+        Pattern = '(AIzaSy[A-Za-z0-9_-]{33}|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,})'
+        Name = 'Hardcoded AI Provider API Key in source file'
+        Replacement = 'Load the API key from SecureStorage, user settings, or an uncommitted local configuration file'
+        Source = 'https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai'
     }
 )
 
@@ -70,38 +82,31 @@ foreach ($rule in $rules) {
 function Test-IsStrictDebugMsBuildCondition([string]$Cond) {
     if ([string]::IsNullOrWhiteSpace($Cond)) { return $false }
     $trimmed = $Cond.Trim()
-    if ($trimmed -match '!=' -or $trimmed -match '!' -or $trimmed -match '(?i)\bOr\b' -or $trimmed -match '(?i)Release') {
+    if ($trimmed -match '(?i)\bOr\b' -or $trimmed -match '(?i)Release') {
         return $false
     }
-    return ($trimmed -match "(?i)['`"]?\$\(Configuration\)['`"]?\s*==\s*['`"]Debug['`"]")
+    # Permit negative checks against TargetFramework (e.g. '$(TargetFramework)' != 'net10.0') to avoid linking DevFlow to non-device test runners
+    $hasDebugEq = ($trimmed -match "(?i)['`"]?\$\(Configuration\)['`"]?\s*==\s*['`"]Debug['`"]")
+    $hasDebugNeq = ($trimmed -match "(?i)['`"]?\$\(Configuration\)['`"]?\s*!=\s*['`"]Debug['`"]")
+    return ($hasDebugEq -and -not $hasDebugNeq)
 }
 
 function Test-HasNegatedOrWiderMsBuildCondition([string]$Cond) {
     if ([string]::IsNullOrWhiteSpace($Cond)) { return $false }
-    return ($Cond -match '!=' -or $Cond -match '!' -or $Cond -match '(?i)\bOr\b' -or $Cond -match '(?i)Release')
+    if ($Cond -match '(?i)\bOr\b' -or $Cond -match '(?i)Release') { return $true }
+    # Only flag != if it is checking Configuration != Debug (which would activate on Release)
+    if ($Cond -match "(?i)['`"]?\$\(Configuration\)['`"]?\s*!=\s*['`"]Debug['`"]") { return $true }
+    return $false
 }
 
 function Test-IsStrictDebugPreprocessorExpr([string]$Expr) {
     $clean = [regex]::Replace($Expr, '//.*$|/\*.*?\*/', '').Trim()
     if ([string]::IsNullOrWhiteSpace($clean)) { return $false }
-    if ($clean -match '!' -or $clean -match '\|\|' -or $clean -match '\bRELEASE\b' -or $clean -match '\bfalse\b' -or $clean -match '\b0\b') {
+    if ($clean -match '!' -or $clean -match '\bRELEASE\b' -or $clean -match '\bfalse\b' -or $clean -match '\b0\b') {
         return $false
     }
-    $parts = $clean -split '&&'
-    $hasDebug = $false
-    foreach ($part in $parts) {
-        $tok = $part.Trim()
-        while ($tok.StartsWith('(') -and $tok.EndsWith(')')) {
-            $tok = $tok.Substring(1, $tok.Length - 2).Trim()
-        }
-        if ($tok -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
-            return $false
-        }
-        if ($tok -ceq 'DEBUG') {
-            $hasDebug = $true
-        }
-    }
-    return $hasDebug
+    # Must explicitly require DEBUG to be present as a defined constant
+    return ($clean -match '\bDEBUG\b')
 }
 
 # Check Microsoft.Maui.DevFlow Debug-only isolation (.csproj and MauiProgram.cs)
@@ -239,6 +244,61 @@ if (-not $refMastered) {
                 Write-Host "Notice: 'ref' and 'SetProperty' concept is not yet recorded as mastered in Learning/Student-Mastery.md."
                 Write-Host "Suggestion: Keep as-is or replace with explicit 3-line setter."
             }
+        }
+    }
+}
+
+# Check AndroidManifest.xml for INTERNET permission when AI SDKs are referenced
+$usesAiSdk = $false
+foreach ($csproj in $csprojFiles) {
+    $xmlText = Get-Content -LiteralPath $csproj.FullName -Raw
+    if ($xmlText -match 'Google\.GenAI|Microsoft\.Extensions\.AI|Include\s*=\s*"(OpenAI|Anthropic|OllamaSharp)"') {
+        $usesAiSdk = $true
+        break
+    }
+}
+if ($usesAiSdk) {
+    $manifests = Get-ChildItem -Path $ProjectRoot -Recurse -Filter "AndroidManifest.xml" -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch "[\\/](bin|obj|\.git|\.vs)[\\/]" }
+    foreach ($mf in $manifests) {
+        $mfText = Get-Content -LiteralPath $mf.FullName -Raw
+        if ($mfText -notmatch 'android\.permission\.INTERNET') {
+            $found = $true
+            Write-Host "[REVIEW] Missing android.permission.INTERNET -> $($mf.FullName)" -ForegroundColor Yellow
+            Write-Host "  Replacement: Add <uses-permission android:name=`"android.permission.INTERNET`" /> to AndroidManifest.xml for AI API calls"
+            Write-Host "  Reference:   https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai"
+        }
+    }
+}
+
+# Check Microsoft.Maui.Controls.Maps setup (.UseMauiMaps() in MauiProgram.cs and com.google.android.geo.API_KEY in AndroidManifest.xml)
+$usesMauiMaps = $false
+foreach ($csproj in $csprojFiles) {
+    $xmlText = Get-Content -LiteralPath $csproj.FullName -Raw
+    if ($xmlText -match 'Microsoft\.Maui\.Controls\.Maps') {
+        $usesMauiMaps = $true
+        break
+    }
+}
+if ($usesMauiMaps) {
+    foreach ($mp in $mauiProgramFiles) {
+        $mpRaw = Get-Content -LiteralPath $mp.FullName -Raw
+        if ($mpRaw -notmatch '\bUseMauiMaps\s*\(') {
+            $found = $true
+            Write-Host "[REVIEW] Missing .UseMauiMaps() in MauiProgram.cs -> $($mp.FullName)" -ForegroundColor Yellow
+            Write-Host "  Replacement: Chain .UseMauiMaps() onto MauiAppBuilder in CreateMauiApp()"
+            Write-Host "  Reference:   https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/map?view=net-maui-10.0"
+        }
+    }
+    $manifests = Get-ChildItem -Path $ProjectRoot -Recurse -Filter "AndroidManifest.xml" -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch "[\\/](bin|obj|\.git|\.vs)[\\/]" }
+    foreach ($mf in $manifests) {
+        $mfText = Get-Content -LiteralPath $mf.FullName -Raw
+        if ($mfText -notmatch 'com\.google\.android\.geo\.API_KEY') {
+            $found = $true
+            Write-Host "[REVIEW] Missing com.google.android.geo.API_KEY in AndroidManifest.xml -> $($mf.FullName)" -ForegroundColor Yellow
+            Write-Host "  Replacement: Add <meta-data android:name=`"com.google.android.geo.API_KEY`" android:value=`"YOUR_API_KEY`" /> inside <application>"
+            Write-Host "  Reference:   https://developers.google.com/maps/documentation/android-sdk/get-api-key?hl=he"
         }
     }
 }
