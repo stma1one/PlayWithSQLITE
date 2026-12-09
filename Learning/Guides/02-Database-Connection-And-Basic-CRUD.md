@@ -1,17 +1,28 @@
 # 🔌 שלב 2: מחלקת `Constants`, הבנת `IDatabaseService`, אתחול פנימי (`InitDBAsync`) ומימוש CRUD שלב-אחר-שלב
 
-בשלב זה נבנה את **שכבת הגישה למסד הנתונים** צעד אחר צעד:
-1. נמלא את המחלקה הסטטית **`Constants.cs`** (מיקום הקובץ והרשאות הפתיחה).
-2. נבין את הממשק **`IDatabaseService.cs`** ומדוע האתחול מתבצע באופן **פנימי ואוטומטי** (`InitDBAsync`) בתוך השירות בלבד.
-3. נכיר את **טבלת הפעולות שחבילת `sqlite-net-pcl` מספקת לנו** (מה כל פעולה מחזירה ודוגמת קריאה).
-4. ננתח ונכתוב יחד את **`InitDBAsync()`**, **`ClearAllDataAsync()`**, **`SeedSampleDataAsync()`**, ואת 4 פעולות ה-CRUD המלאות עבור **מורים (`Teacher`)** — ותוכלו להעתיק חלקים אלו לתוך `DatabaseService.cs` שלכם!
-5. לבסוף, תקבלו מפרט מדויק לכל פעולה שעליכם להשלים באופן דומה עבור **קורסים (`Course`)** ו**תלמידים (`Student`)**.
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** שכבת גישה פעילה ל-SQLite שיוצרת אוטומטית את 4 הטבלאות, זורעת נתוני הדגמה ללא כפילויות ומבצעת CRUD מלא עבור מורים, קורסים ותלמידים — מאומתת בבדיקת יחידה ראשונה ירוקה!
+- **הזרימה צעד אחר צעד:**
+  1. הגדרת קבועי הקובץ, ההרשאות (`SQLiteOpenFlags`) והנתיב החוצה-פלטפורמות ב-`Constants.cs`.
+  2. הבנת החוזה `IDatabaseService` וטבלת הפעולות של `sqlite-net-pcl`.
+  3. כתיבת `private InitDBAsync()`, `ClearAllDataAsync()`, `SeedSampleDataAsync()` ו-4 פעולות ה-CRUD של `Teacher` ב-`DatabaseService.cs`.
+  4. יישום עצמאי של פעולות ה-CRUD המקבילות עבור `Course` ו-`Student` והפעלת בדיקת היחידה הראשונה.
+- **מה בונים בקוד:** משלימים את `PlayWithSQLITE/Constants.cs` ואת פעולות שלב 2 ב-`PlayWithSQLITE/Services/DatabaseService.cs`.
 
 ---
 
 ## חלק 1: בניית המחלקה הסטטית `Constants.cs` (מיקום והרשאות SQLite)
 
 **מטרה:** ריכוז שם הקובץ, הרשאות הפתיחה ונתיב השמירה ב**מקום אחד בלבד** (Single Source of Truth), בהתאם להנחיות Microsoft ל-.NET MAUI.
+
+### שדות, תכונות ופעולות ב-`Constants`
+
+| רכיב (`Member`) | סוג (`Const / Property`) | תפקיד במחלקה |
+| :--- | :--- | :--- |
+| `DatabaseFilename` | `const string` | שם קובץ מסד הנתונים המקומי (`"SchoolLms.db3"`). |
+| `Flags` | `const SQLiteOpenFlags` | שילוב הרשאות פתיחה (`ReadWrite \| Create \| SharedCache`) באופרטור Bitwise OR. |
+| `DatabasePath` | `static string` (Property) | הנתיב המלא והמאובטח לקובץ במכשיר באמצעות `Path.Combine(FileSystem.AppDataDirectory, DatabaseFilename)`. |
 
 פתחו את `PlayWithSQLITE/Constants.cs` והשלימו אותו כך:
 ```csharp
@@ -71,7 +82,18 @@ public static class Constants
 
 ## חלק 3: שלב-אחר-שלב בבניית `DatabaseService.cs` (דוגמה מלאה לניתוח והעתקה)
 
-פתחו את `PlayWithSQLITE/Services/DatabaseService.cs`. נבנה כעת את השלד המרכזי וננתח **כל שורה**:
+פתחו את `PlayWithSQLITE/Services/DatabaseService.cs`. לפני שכותבים את הקוד, נכיר את המבנה הפנימי של השירות בשלב 2:
+
+### שדות, תכונות ופעולות ב-`DatabaseService` (שלב 2)
+
+| רכיב (`Member`) | סוג (`Field / Ctor / Method`) | תפקיד במחלקה |
+| :--- | :--- | :--- |
+| `_database` | `Field` (`SQLiteAsyncConnection?`) | אובייקט החיבור האסינכרוני למסד (מתחיל `null` ומאותחל אוטומטית ב-`InitDBAsync`). |
+| `_dbPath` | `Field` (`readonly string`) | הנתיב לקובץ המסד (`Constants.DatabasePath` באפליקציה או נתיב זמני בבדיקות). |
+| `DatabaseService()` / `(string)` | `Constructors` | בנאי ברירת מחדל לאפליקציה ובנאי מקבל-נתיב עבור בדיקות יחידה מבודדות. |
+| `InitDBAsync()` | `private Method` | פותח חיבור חד-פעמי ויוצר את 4 הטבלאות (נקרא פנימית בתחילת כל פעולה). |
+| `ClearAllDataAsync()` / `SeedSampleDataAsync()` | `public Methods` | ניקוי טבלאות בסדר ילדים-לפני-הורים וזריעת נתוני הדגמה ללא כפילויות. |
+| `GetTeachersAsync()` / `SaveTeacherAsync()` / `DeleteTeacherAsync()` | `public Methods` | פעולות ה-CRUD הבסיסיות לדוגמה (Read / Upsert / Delete). |
 
 ### צעד 3.1 — שדה החיבור והבנאים (Constructors)
 הוסיפו `using SQLite;` בראש הקובץ והגדירו את שדה החיבור האסינכרוני (שימו לב שהבנאי כבר לוקח את הנתיב ישירות מ-`Constants.DatabasePath`!):
@@ -271,5 +293,8 @@ public async Task<int> DeleteTeacherAsync(Teacher teacher)
 2. פתחו את `PlayWithSQLITE.Tests/DatabaseServiceTests.cs`, הסירו את `Skip = "..."` מהבדיקה **`GetTeachersAsync_ReturnsSeededTeachers`**, והריצו את הבדיקות ב-**Test Explorer** (VS) או ב-**Unit Tests** (Rider).
 3. ודאו ש-**2 בדיקות עוברות בירוק (`succeeded: 2, failed: 0`)**!
 4. להשוואה מול הפתרון המוכן: `git checkout step-02-constants-and-basic-crud`.
+
+## מקורות רשמיים
+- .NET MAUI Local Databases (SQLite): https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/database-sqlite?view=net-maui-10.0
 
 עברו לשלב הבא: [03-Table-Relationships.pdf](./03-Table-Relationships.pdf).

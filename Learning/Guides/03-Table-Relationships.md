@@ -1,5 +1,16 @@
 # 🔗 שלב 3: מימוש וטעינת קשרי גומלין בשכבת השירות (`SQLiteNetExtensions.Async`)
 
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** שירות מסד נתונים שממלא אוטומטית אובייקטים קשורים (`Course.Teacher`, `Teacher.Courses`, `Student.Courses`, `Enrollment.Student/Course`), מונע רישום כפול בטבלת הגישור ומוחק רשומות בלי להשאיר רשומות יתומות (`Orphan Records`).
+- **הזרימה צעד אחר צעד:**
+  1. הכרת טבלת פעולות ההרחבה של `SQLiteNetExtensions.Async` (`GetWithChildrenAsync`, `GetAllWithChildrenAsync`).
+  2. לימוד והטמעת 4 דוגמאות מלאות (`GetTeacherByIdAsync`, `GetCoursesAsync`, `EnrollStudentAsync` עם מניעת כפילות, ו-`DeleteCourseAsync` בטוחה).
+  3. שדרוג והשלמת 7 הפעולות המקבילות לפי המפרט ההתנהגותי והרצת 2 בדיקות הקשרים החדשות ב-`DatabaseServiceTests.cs`.
+- **מה בונים בקוד:** משדרגים את פעולות השליפה, הרישום והמחיקה בתוך `PlayWithSQLITE/Services/DatabaseService.cs`.
+
+---
+
 בשלב 1 הגדרנו את קשרי הגומלין במודלים (`[OneToMany]`, `[ManyToOne]`, `[ManyToMany]`), ובשלב 2 בנינו CRUD בסיסי עם `InitDBAsync()`.  
 כעת נפגוש תופעה חשובה: כאשר מריצים `_database!.Table<Course>().ToListAsync()`, העמודה `TeacherId` חוזרת עם המספר `1`, **אבל המאפיין `course.Teacher` נשאר `null`!**  
 כדי למלא אוטומטית את מאפייני הניווט (הילדים וההורים), נשתמש בהרחבות של **`SQLiteNetExtensions.Async`**.
@@ -183,5 +194,9 @@ public async Task<int> DeleteCourseAsync(Course course)
    - **`EnrollStudentAsync_CreatesNewEnrollment`**
 2. הריצו את הבדיקות ב-**Test Explorer** (VS) או ב-**Unit Tests** (Rider) (ראו [00b-How-To-Run-Tests.pdf](./00b-How-To-Run-Tests.pdf)) וודאו ש-**4 בדיקות עוברות בירוק (`succeeded: 4, failed: 0`)**!
 3. להשוואה מול הפתרון המוכן: `git checkout step-03-relationships`.
+
+## מקורות רשמיים
+- SQLiteNetExtensions — One-to-Many Relationships: https://www.codejourney.net/sqlite-net-extensions-one-to-many-relationships/
+- SQLiteNetExtensions — Many-to-Many Relationships: https://www.codejourney.net/sqlite-net-extensions-many-to-many-relationships/
 
 עברו לשלב הבא: [04-Advanced-Queries-Aggregations.pdf](./04-Advanced-Queries-Aggregations.pdf).
