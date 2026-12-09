@@ -289,8 +289,13 @@ public async Task<List<Student>> GetStudentsAsync(int skip = 0, int take = 20)
 | `999` | *(לא קיים / ללא רישומים)* | **0** | בזכות `IFNULL(SUM(...), 0)` |
 
 ### ✅ בדיקה עצמית בסיום שלב 4:
-- הסירו את כל ה-`Skip = "..."` שנותרו ב-`DatabaseServiceTests.cs` והריצו את הבדיקות (ראו [00b-How-To-Run-Tests.pdf](./00b-How-To-Run-Tests.pdf)).
-- **כל 9 הבדיקות צריכות לעבור בירוק (`succeeded: 9, failed: 0`)!**
-- להשוואה מול הפתרון המוכן: `git checkout step-04-queries-aggregations-join`.
+1. פתחו את `PlayWithSQLITE.Tests/DatabaseServiceTests.cs` והסירו את `Skip = "..."` מ-5 הבדיקות של שלב 4:
+   - **`Pagination_SkipAndTake_ReturnsCorrectSlices`**
+   - **`GetCourseGradeSummariesAsync_PerformsJoinAndGroupBy`**
+   - **`GetStudentTranscriptAsync_ReturnsMultiTableJoinedItems`**
+   - **`GetTotalCreditsForStudentAsync_CalculatesSumOfCredits`**
+   - **`GetStudentDistributionByGradeLevelAsync_GroupsAndCountsStudents`**
+2. הריצו את הבדיקות ב-**Test Explorer** (VS) או ב-**Unit Tests** (Rider) (ראו [00b-How-To-Run-Tests.pdf](./00b-How-To-Run-Tests.pdf)) — **כל 9 הבדיקות צריכות לעבור בירוק (`succeeded: 9, failed: 0`)!**
+3. להשוואה מול הפתרון המוכן: `git checkout step-04-queries-aggregations-join`.
 
 עברו לשלב הבא: [05-DI-And-ViewModel-Commands.pdf](./05-DI-And-ViewModel-Commands.pdf).
