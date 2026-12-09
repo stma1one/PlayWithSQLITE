@@ -1,11 +1,14 @@
 # 📦 שלב 1: התקנת חבילות NuGet, תכנון ERD, קשרי גומלין, `CascadeOperation` ודקורציות במודלים
 
-בשלב זה נניח את **תשתית הנתונים** של המערכת:
-1. נתקין בצורה ויזואלית את חבילות ה-NuGet היציבות (`Stable`) של SQLite לפי סביבת הפיתוח שלכם (Visual Studio או Rider).
-2. נלמד לקרוא **תרשים קשרי ישויות (ERD)** ל-4 הטבלאות של מערכת בית הספר.
-3. נבין לעומק **מהו קשר 1:N ומהו קשר M:N**, ו**איזה קישוט מגדירים בכל צד של הקשר**.
-4. נלמד מהי פעולת **`CascadeOperation`** ומתי בוחרים כל ערך שלה.
-5. נלמד מתוך **דוגמה מלאה בעולם תוכן אחר (ספרייה דיגיטלית)** איך נראים קובצי מודל גמורים — ואז ניישם בעצמנו על 4 המודלים של בית הספר!
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** תשתית מודלים מלאה ומתקמפלת עם חבילות SQLite יציבות (`Stable`), הבנה מלאה של קשרי `1:N` ו-`M:N` ו-`CascadeOperation`, ו-4 מחלקות מודל מקושטות ומוכנות ליצירת טבלאות.
+- **הזרימה צעד אחר צעד:**
+  1. התקנה ויזואלית של החבילות היציבות (`sqlite-net-pcl`, `SQLiteNetExtensions`, `SQLiteNetExtensions.Async`) ועדכון `Newtonsoft.Json` לגרסה היציבה האחרונה בכל הפרויקטים.
+  2. קריאת תרשים ה-**ERD** של 4 טבלאות מערכת בית הספר (`Teachers`, `Courses`, `Students`, `Enrollments`).
+  3. הבנת הגדרת קשרי `1:N` ו-`M:N` בשני צדי הקשר ובחירת ערך `CascadeOperation` בטוח.
+  4. למידה מדוגמת ספרייה דיגיטלית (`Author`, `Book`, `Reader`, `BookLoan`) ויישום עצמאי על 4 המודלים של בית הספר.
+- **מה בונים בקוד:** מתקינים חבילות ב-`PlayWithSQLITE.csproj` וב-`PlayWithSQLITE.Tests.csproj`, ומעדכנים את `PlayWithSQLITE/Models/{Teacher,Course,Student,Enrollment}.cs`.
 
 ---
 
@@ -133,36 +136,17 @@
 
 ![דוגמת השראה ERD — מערכת ספרייה דיגיטלית](../Images/Library-Mini-ERD.png)
 
-### טבלת מיפוי מלאה: כל מחלקה ותכונה בדוגמת הספרייה, ה-Decoration שלה וההסבר
+לכל אחת מ-4 מחלקות הספרייה נבחן תחילה את **טבלת השדות, התכונות והדקורציות שלה**, ומיד מתחתיה את **המימוש המלא ב-C#**:
 
-לפני שנראה את קוד ה-C#, עברו על הטבלה ושימו לב כיצד כל החלטה מתרשים ה-ERD מתורגמת לדקורציה מדויקת:
+### שדות, תכונות ופעולות ב-`Author` (צד ה-1 בקשר `1:N`)
 
-| מחלקה / תכונה | הדקורציה (`Decoration`) | הסבר — למה בחרנו דווקא בזו? |
+| רכיב (`Member`) | הדקורציה (`Decoration`) | תפקיד והסבר |
 | :--- | :--- | :--- |
 | **`class Author`** | `[Table("Authors")]` | קובעת את שם הטבלה במסד הנתונים (`Authors`). |
-| `Author.Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי חד-ערכי שממוספר אוטומטית (`1, 2, 3...`). |
-| `Author.Name` | `[NotNull, MaxLength(80)]` | שדה חובה (אינו יכול להיות `NULL`) באורך של עד 80 תווים. |
-| `Author.Books` | `[OneToMany(CascadeOperations = CascadeOperation.All)]` | צד ה-**1** בקשר `1:N` (סופר אחד כותב ספרים רבים); פעולות קריאה/שמירה/מחיקה מתגלגלות לספריו. |
-| `Author.Summary` | `[Ignore]` | מאפיין מחושב לתצוגה בממשק בלבד — **לא** תיווצר עבורו עמודה בטבלה. |
-| **`class Book`** | `[Table("Books")]` | קובעת את שם הטבלה במסד (`Books`). |
-| `Book.Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי ומספור אוטומטי לכל ספר. |
-| `Book.Title` | `[NotNull, MaxLength(120)]` | כותרת הספר היא שדה חובה עד 120 תווים. |
-| `Book.AuthorId` | `[ForeignKey(typeof(Author))]` | צד ה-**N** בקשר `1:N` — המפתח הזר יושב **תמיד** בצד ה-N ומצביע אל `Author`. |
-| `Book.Author` | `[ManyToOne]` | מאפיין ניווט לסופר האחד שכתב את הספר (נטען אוטומטית ב-`GetWithChildrenAsync`). |
-| `Book.Readers` | `[ManyToMany(typeof(BookLoan), CascadeOperations = CascadeOperation.CascadeRead \| CascadeOperation.CascadeInsert)]` | קשר `M:N` מול קוראים דרך טבלת הגישור `BookLoan` — **בלי `CascadeDelete`** כדי שמחיקת ספר לא תמחק קוראים! |
-| `Book.AuthorName` | `[Ignore]` | שדה נוחות ל-XAML בלבד, אינו עמודה בטבלה. |
-| **`class Reader`** | `[Table("Readers")]` | קובעת את שם הטבלה (`Readers`). |
-| `Reader.Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי אוטומטי לקורא. |
-| `Reader.FullName` | `[NotNull, MaxLength(80)]` | שם חובה עד 80 תווים. |
-| `Reader.CardNumber` | `[NotNull, Unique, MaxLength(20)]` | מספר כרטיס ספרייה חובה ו**ייחודי** — המסד מונע כפילות! |
-| `Reader.Books` | `[ManyToMany(typeof(BookLoan), CascadeOperations = CascadeOperation.CascadeRead \| CascadeOperation.CascadeInsert)]` | הצד השני של קשר ה-`M:N` דרך אותה טבלת גישור `BookLoan`. |
-| **`class BookLoan`** | `[Table("BookLoans")]` | טבלת הגישור (Junction Table) השוברת את קשר ה-`M:N`. |
-| `BookLoan.Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי אוטומטי לכל רשומת השאלה. |
-| `BookLoan.BookId` | `[ForeignKey(typeof(Book))]` | מפתח זר ראשון המצביע אל טבלת `Books`. |
-| `BookLoan.ReaderId` | `[ForeignKey(typeof(Reader))]` | מפתח זר שני המצביע אל טבלת `Readers`. |
-| `BookLoan.Book` / `Reader` | `[ManyToOne]` | מאפייני ניווט בצד ה-N לשתי ישויות ההורה של ההשאלה. |
-
-### המימוש המלא של 4 המחלקות בדוגמת הספרייה:
+| `Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי חד-ערכי שממוספר אוטומטית (`1, 2, 3...`). |
+| `Name` | `[NotNull, MaxLength(80)]` | שדה חובה (אינו יכול להיות `NULL`) באורך של עד 80 תווים. |
+| `Books` | `[OneToMany(CascadeOperations = CascadeOperation.All)]` | צד ה-**1** בקשר `1:N` (סופר אחד כותב ספרים רבים); פעולות קריאה/שמירה/מחיקה מתגלגלות לספריו. |
+| `Summary` | `[Ignore]` | מאפיין מחושב לתצוגה בממשק בלבד — **לא** תיווצר עבורו עמודה בטבלה. |
 
 ```csharp
 using SQLite;
@@ -184,7 +168,21 @@ public class Author
     [Ignore] // מאפיין תצוגה מחושב — לא נשמר בעמודה במסד!
     public string Summary => $"{Name} ({Books.Count} ספרים)";
 }
+```
 
+### שדות, תכונות ופעולות ב-`Book` (צד ה-N ל-`Author` + צד `M:N` ל-`Reader`)
+
+| רכיב (`Member`) | הדקורציה (`Decoration`) | תפקיד והסבר |
+| :--- | :--- | :--- |
+| **`class Book`** | `[Table("Books")]` | קובעת את שם הטבלה במסד (`Books`). |
+| `Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי ומספור אוטומטי לכל ספר. |
+| `Title` | `[NotNull, MaxLength(120)]` | כותרת הספר היא שדה חובה עד 120 תווים. |
+| `AuthorId` | `[ForeignKey(typeof(Author))]` | צד ה-**N** בקשר `1:N` — המפתח הזר יושב **תמיד** בצד ה-N ומצביע אל `Author`. |
+| `Author` | `[ManyToOne]` | מאפיין ניווט לסופר האחד שכתב את הספר (נטען אוטומטית ב-`GetWithChildrenAsync`). |
+| `Readers` | `[ManyToMany(typeof(BookLoan), CascadeOperations = CascadeOperation.CascadeRead \| CascadeOperation.CascadeInsert)]` | קשר `M:N` מול קוראים דרך טבלת הגישור `BookLoan` — **בלי `CascadeDelete`** כדי שמחיקת ספר לא תמחק קוראים! |
+| `AuthorName` | `[Ignore]` | שדה נוחות ל-XAML בלבד, אינו עמודה בטבלה. |
+
+```csharp
 // 2. צד ה-N לסופר + צד M:N לקוראים
 [Table("Books")]
 public class Book
@@ -207,7 +205,19 @@ public class Book
     [Ignore]
     public string AuthorName => Author?.Name ?? "לא ידוע";
 }
+```
 
+### שדות, תכונות ופעולות ב-`Reader` (צד שני של קשר `M:N`)
+
+| רכיב (`Member`) | הדקורציה (`Decoration`) | תפקיד והסבר |
+| :--- | :--- | :--- |
+| **`class Reader`** | `[Table("Readers")]` | קובעת את שם הטבלה (`Readers`). |
+| `Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי אוטומטי לקורא. |
+| `FullName` | `[NotNull, MaxLength(80)]` | שם חובה עד 80 תווים. |
+| `CardNumber` | `[NotNull, Unique, MaxLength(20)]` | מספר כרטיס ספרייה חובה ו**ייחודי** — המסד מונע כפילות! |
+| `Books` | `[ManyToMany(typeof(BookLoan), CascadeOperations = CascadeOperation.CascadeRead \| CascadeOperation.CascadeInsert)]` | הצד השני של קשר ה-`M:N` דרך אותה טבלת גישור `BookLoan`. |
+
+```csharp
 // 3. צד שני של ה-M:N: קורא עם מספר כרטיס ייחודי (Unique)
 [Table("Readers")]
 public class Reader
@@ -224,7 +234,20 @@ public class Reader
     [ManyToMany(typeof(BookLoan), CascadeOperations = CascadeOperation.CascadeRead | CascadeOperation.CascadeInsert)]
     public List<Book> Books { get; set; } = new();
 }
+```
 
+### שדות, תכונות ופעולות ב-`BookLoan` (טבלת הגישור — Junction Table)
+
+| רכיב (`Member`) | הדקורציה (`Decoration`) | תפקיד והסבר |
+| :--- | :--- | :--- |
+| **`class BookLoan`** | `[Table("BookLoans")]` | טבלת הגישור (Junction Table) השוברת את קשר ה-`M:N`. |
+| `Id` | `[PrimaryKey, AutoIncrement]` | מפתח ראשי אוטומטי לכל רשומת השאלה. |
+| `BookId` | `[ForeignKey(typeof(Book))]` | מפתח זר ראשון המצביע אל טבלת `Books`. |
+| `ReaderId` | `[ForeignKey(typeof(Reader))]` | מפתח זר שני המצביע אל טבלת `Readers`. |
+| `LoanDate` | *(עמודה רגילה)* | תאריך ביצוע ההשאלה (נתון ייחודי לקשר עצמו). |
+| `Book` / `Reader` | `[ManyToOne]` | מאפייני ניווט בצד ה-N לשתי ישויות ההורה של ההשאלה. |
+
+```csharp
 // 4. טבלת הגישור (Junction Table): שוברת את ה-M:N לשני קשרי 1:N
 [Table("BookLoans")]
 public class BookLoan
@@ -264,5 +287,10 @@ public class BookLoan
 ### ✅ בדיקה עצמית בסיום שלב 1:
 - הריצו **Build Solution** ב-Visual Studio או ב-Rider וודאו שיש **0 שגיאות קומפילציה**.
 - להשוואת הפתרון שלכם מול הענף המוכן: `git checkout step-01-packages-and-models`.
+
+## מקורות רשמיים
+- Microsoft NuGet (Visual Studio): https://learn.microsoft.com/en-us/nuget/consume-packages/install-use-packages-visual-studio
+- JetBrains Rider NuGet: https://www.jetbrains.com/help/rider/Using_NuGet.html
+- .NET MAUI SQLite Local Databases: https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/database-sqlite?view=net-maui-10.0
 
 עברו לשלב הבא: [02-Database-Connection-And-Basic-CRUD.pdf](./02-Database-Connection-And-Basic-CRUD.pdf) *(ומומלץ לקרוא גם את [00b-How-To-Run-Tests.pdf](./00b-How-To-Run-Tests.pdf) לפני תחילת שלב 2!)*.
