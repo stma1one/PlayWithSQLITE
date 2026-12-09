@@ -860,6 +860,13 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       unicode-bidi: isolate;
     }}
 
+    table code.code-wrap {{
+      font-size: 7.4pt;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }}
+
     /* Callouts / Alerts */
     .callout {{
       display: flex;
@@ -1005,6 +1012,12 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
           for (const codeEl of table.querySelectorAll('code')) {{
             codeEl.style.fontSize = '';
             codeEl.style.padding = '';
+            const txt = (codeEl.textContent || '').trim();
+            if (/\\s/.test(txt) || txt.length > 32) {{
+              codeEl.classList.add('code-wrap');
+            }} else {{
+              codeEl.classList.remove('code-wrap');
+            }}
           }}
 
           const parentWidth = table.parentElement ? table.parentElement.clientWidth : A4_PRINT_WIDTH;
