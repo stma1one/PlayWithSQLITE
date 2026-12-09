@@ -1,6 +1,14 @@
 # 📊 שלב 4: פירוק שאילתות SQL מתקדמות — סדר פקודות, שלבי `JOIN`, `GROUP BY`, אגרגציות ודפדוף
 
-בשלב זה נלמד **לחשוב כמו מנוע SQL**: בכל שאילתה נתחיל מהצגת **טבלת היעד הסופית** שאנו רוצים לקבל, נבחן את **טבלאות הבסיס** (`SELECT *`), ואז נראה **צעד-אחר-צעד** איך כל `JOIN`, `WHERE` ו-`GROUP BY` בונה את התוצאה!
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** שליטה מלאה בבניית שאילתות SQL מרובות-טבלאות (`INNER JOIN`, `LEFT JOIN`, `GROUP BY`, `COUNT`, `AVG`, `MAX`, `MIN`, `SUM`), מיפוי ל-DTOs עם הגנה מ-SQL Injection, ודפדוף (`Skip`/`Take`) מאומתים ב-9 בדיקות ירוקות!
+- **הזרימה צעד אחר צעד:**
+  1. הבנת סדר הביצוע הלוגי ב-SQL (`FROM` → `JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT/OFFSET`).
+  2. פירוק מלא מהיעד אל טבלאות הבסיס של `GetStudentTranscriptAsync` (4 טבלאות) ושל `GetCourseGradeSummariesAsync` (`LEFT JOIN` + `GROUP BY` + `COUNT(e.Id)`).
+  3. לימוד שאילתת ההתפלגות (`GROUP BY`), חישוב סקלרי (`ExecuteScalarAsync<int>` + `SUM`), ודפדוף עם `OrderBy`/`Skip`/`Take`.
+  4. מימוש 5 המתודות ב-`DatabaseService.cs` והשוואה מול טבלאות הפלט הצפוי והבדיקות.
+- **מה בונים בקוד:** משלימים את 5 מתודות השאילתות והדפדוף ב-`PlayWithSQLITE/Services/DatabaseService.cs` מול מחלקות ה-DTO ב-`PlayWithSQLITE/Models/DTOs/`.
 
 ---
 

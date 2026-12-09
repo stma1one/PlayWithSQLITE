@@ -1,7 +1,14 @@
 # 🧪 מדריך למתחילים: איך קוראים, מפעילים ומריצים בדיקות יחידה (`xUnit v3`)?
 
-אם זו הפעם הראשונה שאתם פוגשים **בדיקות יחידה (Unit Tests)** — המדריך הזה נכתב במיוחד עבורכם!  
-במקום להריץ את כל האפליקציה באמולטור וללחוץ ידנית על כפתורים אחרי כל שינוי קטן בקוד, בדיקות יחידה הן **תוכנית C# קטנה ומהירה** שבודקת אוטומטית תוך 2 שניות האם `DatabaseService` שלכם שומר, שולף, מחבר טבלאות ומחשב ציונים בצורה מדויקת!
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** שליטה מעשית בהרצת בדיקות יחידה אוטומטיות (`xUnit v3`) שבודקות תוך שניות האם `DatabaseService` שומר, שולף, מחבר טבלאות ומחשב ציונים בצורה מדויקת — וגם יכולת לכתוב בדיקה חדשה משלכם!
+- **הזרימה צעד אחר צעד:**
+  1. הכרת פרויקט הבדיקות `PlayWithSQLITE.Tests` ואנטומיית `DatabaseServiceTests` (`IAsyncLifetime` + תבנית AAA).
+  2. הסרת `Skip = "..."` בהדרגה בסיום כל שלב (2, 3 ו-4).
+  3. הרצת הבדיקות ב-Visual Studio (`Test Explorer`), ב-Rider (`Unit Tests`) או במסוף וניתוח הודעות שגיאה (`Error Message` ו-`Stack Trace`).
+  4. הוספת בדיקת יחידה חדשה משלכם שלב-אחר-שלב (נספח בסעיף 6).
+- **מה בונים בקוד:** עובדים על `PlayWithSQLITE.Tests/DatabaseServiceTests.cs` (פרויקט `xUnit v3` עם `Microsoft.Testing.Platform` המוגדר ב-`global.json`).
 
 ---
 
@@ -22,6 +29,16 @@
 פתחו את `PlayWithSQLITE.Tests/DatabaseServiceTests.cs`. כל מחלקת בדיקה בנויה מ-3 חלקים פשוטים:
 
 ### חלק א' — הכנה וניקוי אוטומטי לכל בדיקה (`IAsyncLifetime`)
+
+### שדות, תכונות ופעולות ב-`DatabaseServiceTests`
+
+| רכיב (`Member`) | סוג (`Field / Method`) | תפקיד במחלקת הבדיקה |
+| :--- | :--- | :--- |
+| `_testDbPath` | `Field` (`string`) | נתיב לקובץ `.db3` זמני וייחודי בתיקיית `Temp` (עם `Guid.NewGuid()`) למניעת זיהום בין בדיקות. |
+| `_databaseService` | `Field` (`DatabaseService`) | מופע מבודד של השירות המקבל את `_testDbPath` בבנאי. |
+| `InitializeAsync()` | `Method` (`ValueTask`) | רצה אוטומטית **לפני** כל בדיקה וזורעת נתוני הדגמה נקיים (`SeedSampleDataAsync`). |
+| `DisposeAsync()` | `Method` (`ValueTask`) | רצה אוטומטית **בסיום** כל בדיקה ומוחקת את הקובץ הזמני מהדיסק. |
+
 ```csharp
 public class DatabaseServiceTests : IAsyncLifetime
 {

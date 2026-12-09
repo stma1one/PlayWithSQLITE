@@ -1,6 +1,15 @@
 # ✅ שלב 6: אימות מלא של המערכת, בדיקות `xUnit v3` ובדיקה חיה באמולטור
 
-בשלב הסופי נאמת שכל שכבות המערכת — `Constants`, 4 המודלים המקושרים, `DatabaseService`, שאילתות ה-SQL המתקדמות, רישום ה-DI ופקודות ה-`ICommand` ב-4 ה-ViewModels — עובדות יחד ללא דופי!
+## המטרה והזרימה
+
+- **מה התלמיד מקבל:** אפליקציית .NET MAUI ו-SQLite עובדת במלואה מקצה לקצה, עם בנייה נקייה (`0 Error(s)`), 13 בדיקות יחידה אוטומטיות ירוקות (`xUnit v3`) ואימות חי של כל 4 המסכים.
+- **הזרימה צעד אחר צעד:**
+  1. סקירת חבילת הבדיקות המלאה (`ArchitectureSmokeTests`, `DatabaseServiceTests`, `ViewModelsTests`).
+  2. מעבר על רשימת התיוג (Checklist) לאימות סופי לפני הגשה: Build, Unit Tests והרצה חיה באמולטור.
+  3. השוואה מול ענף הפתרון המלא `step-06-full-solution`.
+- **מה בונים בקוד:** מוודאים שכל השכבות (`Models`, `Constants`, `DatabaseService`, `MauiProgram`, 4 ה-`ViewModels` ו-`PlayWithSQLITE.Tests`) מסונכרנות ועובדות יחד.
+
+---
 
 > [!NOTE]
 > זקוקים לרענון על איך קוראים קובץ בדיקות, מסירים `Skip`, מריצים ב-Visual Studio / Rider ומנתחים שגיאות?  
@@ -10,7 +19,7 @@
 
 ## 1. מה נבדק בחבילת הבדיקות המלאה (`step-06-full-solution`)?
 
-פרויקט הבדיקות `PlayWithSQLITE.Tests` פועל על **xUnit v3** (`xunit.v3` 4.0.3 + `Microsoft.Testing.Platform` ב-`global.json`) וכולל בפתרון המלא **13 בדיקות אוטומטיות**:
+פרויקט הבדיקות `PlayWithSQLITE.Tests` פועל על **xUnit v3** (גרסה יציבה אחרונה + `Microsoft.Testing.Platform` ב-`global.json`) וכולל בפתרון המלא **13 בדיקות אוטומטיות**:
 1. **`ArchitectureSmokeTests`** (בדיקה 1): אימות סביבת xUnit v3.
 2. **`DatabaseServiceTests`** (8 בדיקות):
    - CRUD וזריעת נתונים (שלב 2)

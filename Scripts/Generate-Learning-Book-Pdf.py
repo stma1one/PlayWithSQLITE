@@ -540,21 +540,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
 
     @page {{
       size: A4;
-      margin: 16mm 14mm 18mm 14mm;
-      @bottom-left {{
-        content: "ספר למידה והנדסה — .NET MAUI K-12";
-        font-family: 'Assistant', sans-serif;
-        font-size: 8.5pt;
-        color: #64748b;
-        direction: rtl;
-      }}
-      @bottom-right {{
-        content: counter(page);
-        font-family: 'Assistant', sans-serif;
-        font-size: 8.5pt;
-        color: #64748b;
-        font-weight: bold;
-      }}
+      margin: 14mm 12mm 18mm 12mm;
     }}
 
     * {{
@@ -1264,21 +1250,55 @@ def main():
     print(f"Generating PDF via headless print...")
 
     # Render to a temporary file first so Windows PDF viewer locks (WinError 32) are handled gracefully
+    copyright_footer_html = (
+        '<div style="width:100%; font-family:\'Segoe UI\',Tahoma,Arial,sans-serif; font-size:7pt; '
+        'color:#475569; border-top:0.5pt solid #cbd5e1; padding:3px 12mm 0 12mm; '
+        'display:flex; justify-content:space-between; align-items:center; direction:rtl; box-sizing:border-box;">'
+        '<span style="text-align:right;">נוצר ונערך על ידי טל סימון '
+        '<span dir="ltr" style="unicode-bidi:isolate;">tal.simon@gmail.com</span>. '
+        'אין רשות לעשות שימוש לא מורשה כגון העתקה/שינוי/עריכה בתוכן ללא אישור.</span>'
+        '<span dir="ltr" style="font-weight:700; color:#64748b; white-space:nowrap; margin-right:8px;">'
+        '<span class="pageNumber"></span> / <span class="totalPages"></span></span>'
+        '</div>'
+    )
     with tempfile.TemporaryDirectory(prefix="maui-book-pdf-") as tmp_pdf_dir:
         staged_pdf = Path(tmp_pdf_dir) / output_pdf.name
-        cmd = [
-            chrome_bin,
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            f"--print-to-pdf={staged_pdf}",
-            str(output_html)
-        ]
+        rendered_via_playwright = False
+        if importlib.util.find_spec("playwright") is not None:
+            try:
+                from playwright.sync_api import sync_playwright
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(headless=True)
+                    page = browser.new_page()
+                    page.goto(output_html.resolve().as_uri(), wait_until="networkidle")
+                    page.pdf(
+                        path=str(staged_pdf),
+                        format="A4",
+                        print_background=True,
+                        display_header_footer=True,
+                        header_template="<div></div>",
+                        footer_template=copyright_footer_html,
+                        margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"},
+                    )
+                    browser.close()
+                rendered_via_playwright = True
+            except Exception as pw_err:
+                print(f"Warning: Playwright PDF print failed ({pw_err}); falling back to Chrome CLI.")
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode != 0:
-            print(f"Error generating PDF: {result.stderr}")
-            sys.exit(result.returncode)
+        if not rendered_via_playwright:
+            cmd = [
+                chrome_bin,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={staged_pdf}",
+                str(output_html)
+            ]
+
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            if result.returncode != 0:
+                print(f"Error generating PDF: {result.stderr}")
+                sys.exit(result.returncode)
 
         if not staged_pdf.exists():
             print("Error: PDF file was not created.")
@@ -1297,6 +1317,14 @@ def main():
                 file=sys.stderr,
             )
             return 5
+
+        # Also mirror the compiled book into <AppName>/Docs/ when that directory exists
+        maui_docs_dir = project_root / project_info["app_name"] / "Docs"
+        if maui_docs_dir.is_dir():
+            try:
+                shutil.copy2(staged_pdf, maui_docs_dir / output_pdf.name)
+            except PermissionError:
+                print(f"Warning: Could not mirror {output_pdf.name} into {maui_docs_dir} (file locked).")
 
     if output_pdf.exists():
         size_kb = output_pdf.stat().st_size / 1024
