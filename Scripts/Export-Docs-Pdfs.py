@@ -862,26 +862,20 @@ def convert_mmd_to_pdf(page, mmd_file: Path, output_pdf: Path, learning_dir: Pat
     else:
         title = "תרשים מחלקות (UML Class Diagram)"
 
-    # Check for corresponding rendered PNG
+    # Check for corresponding rendered PNG (never emit raw Mermaid code into student-facing PDFs)
     png_path = learning_dir / "Images" / f"{stem}.png"
     img_html = ""
     if png_path.exists():
         with open(png_path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("utf-8")
-        img_html = f'<div class="img-wrap"><img src="data:image/png;base64,{b64}" class="embedded-img" alt="{title}"></div>'
+        img_html = f'<div class="img-wrap"><img src="data:image/png;base64,{b64}" class="embedded-img" style="max-height:215mm;" alt="{title}"></div>'
 
     body_html = f"""
     <div class="doc-header">
       <h1>{title}</h1>
-      <div class="doc-subtitle">פרויקט .NET MAUI ו-SQLite — מפרט ותרשים מבנה נתונים</div>
+      <div class="doc-subtitle">פרויקט .NET MAUI ו-SQLite — תרשים מערכת ויזואלי</div>
     </div>
-    <h2>1. תצוגה ויזואלית (Rendered Diagram)</h2>
     {img_html}
-    <h2>2. קוד מקור Mermaid</h2>
-    <div class="code-block" dir="ltr">
-      <div class="code-header"><span class="code-lang">MERMAID</span></div>
-      <pre class="highlight"><code>{mmd_code}</code></pre>
-    </div>
     """
 
     full_html = build_html_document(title=title, body_html=body_html)
@@ -964,23 +958,20 @@ def main():
 
         print("\n[2/3] Converting Diagram Markdown & HTML files...")
         for d_md in diagram_md_files:
-            # Keep Architecture-Diagram-Prompts.md in Learning/ only; remove from MAUI Docs
+            # Keep Architecture-Diagram-Prompts.md in Learning/Diagrams/ only (do not export raw Mermaid prompts to Docs PDFs)
             if "architecture-diagram-prompts" in d_md.stem.lower():
-                for stale in (maui_docs / f"{d_md.stem}.pdf", maui_docs / "Diagrams" / f"{d_md.stem}.pdf"):
+                for stale in (
+                    maui_docs / f"{d_md.stem}.pdf",
+                    maui_docs / "Diagrams" / f"{d_md.stem}.pdf",
+                    root_docs / f"{d_md.stem}.pdf",
+                    root_docs / "Diagrams" / f"{d_md.stem}.pdf",
+                ):
                     if stale.exists():
                         try:
                             stale.unlink()
-                            print(f"  [REMOVED FROM MAUI DOCS] {stale.name}")
+                            print(f"  [REMOVED PROMPTS PDF] {stale}")
                         except Exception:
                             pass
-                root_pdf = root_docs / f"{d_md.stem}.pdf"
-                root_sub_pdf = root_docs / "Diagrams" / f"{d_md.stem}.pdf"
-                tmp_pdf = root_docs / f"_{d_md.stem}.tmp.pdf"
-                convert_markdown_to_pdf(page, d_md, tmp_pdf, learning_dir)
-                safe_copy(tmp_pdf, root_pdf)
-                safe_copy(tmp_pdf, root_sub_pdf)
-                if tmp_pdf.exists():
-                    tmp_pdf.unlink()
                 continue
 
             maui_pdf = maui_docs / f"{d_md.stem}.pdf"
