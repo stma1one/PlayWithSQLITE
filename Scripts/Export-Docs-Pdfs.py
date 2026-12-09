@@ -868,17 +868,18 @@ def convert_mmd_to_pdf(page, mmd_file: Path, output_pdf: Path, learning_dir: Pat
     if png_path.exists():
         with open(png_path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("utf-8")
-        img_html = f'<div class="img-wrap"><img src="data:image/png;base64,{b64}" class="embedded-img" style="max-height:215mm;" alt="{title}"></div>'
+        img_html = f'<div class="img-wrap" style="margin:4px auto;"><img src="data:image/png;base64,{b64}" class="embedded-img" style="max-height:150mm; max-width:100%;" alt="{title}"></div>'
 
     body_html = f"""
-    <div class="doc-header">
-      <h1>{title}</h1>
-      <div class="doc-subtitle">פרויקט .NET MAUI ו-SQLite — תרשים מערכת ויזואלי</div>
+    <div class="doc-header" style="margin-bottom:6px; padding-bottom:4px;">
+      <h1 style="font-size:15pt; margin:0 0 2px 0;">{title}</h1>
+      <div class="doc-subtitle" style="font-size:9pt;">פרויקט .NET MAUI ו-SQLite — תרשים מערכת ויזואלי</div>
     </div>
     {img_html}
     """
 
     full_html = build_html_document(title=title, body_html=body_html)
+    full_html = full_html.replace("size: A4;", "size: A4 landscape;")
     temp_html = output_pdf.with_suffix(".temp.html")
     temp_html.write_text(full_html, encoding="utf-8")
 
@@ -887,11 +888,12 @@ def convert_mmd_to_pdf(page, mmd_file: Path, output_pdf: Path, learning_dir: Pat
         page.pdf(
             path=str(output_pdf),
             format="A4",
+            landscape=True,
             print_background=True,
             display_header_footer=True,
             header_template="<div></div>",
             footer_template=COPYRIGHT_FOOTER_HTML,
-            margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"}
+            margin={"top": "10mm", "bottom": "16mm", "left": "10mm", "right": "10mm"}
         )
     finally:
         if temp_html.exists():
