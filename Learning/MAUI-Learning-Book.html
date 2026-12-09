@@ -342,6 +342,13 @@
       unicode-bidi: isolate;
     }
 
+    table code.code-wrap {
+      font-size: 7.4pt;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+
     /* Callouts / Alerts */
     .callout {
       display: flex;
@@ -3263,11 +3270,19 @@ git<span class="w"> </span>checkout<span class="w"> </span>main
 </tbody>
 </table>
 <h3>✅ בדיקה עצמית בסיום שלב 4:</h3>
+<ol>
+<li>פתחו את <code>PlayWithSQLITE.Tests/DatabaseServiceTests.cs</code> והסירו את <code>Skip = &quot;...&quot;</code> מ-5 הבדיקות של שלב 4:
 <ul>
-<li>הסירו את כל ה-<code>Skip = &quot;...&quot;</code> שנותרו ב-<code>DatabaseServiceTests.cs</code> והריצו את הבדיקות (ראו <a href="./00b-How-To-Run-Tests.pdf">00b-How-To-Run-Tests.pdf</a>).</li>
-<li><strong>כל 9 הבדיקות צריכות לעבור בירוק (<code>succeeded: 9, failed: 0</code>)!</strong></li>
-<li>להשוואה מול הפתרון המוכן: <code>git checkout step-04-queries-aggregations-join</code>.</li>
+<li><strong><code>Pagination_SkipAndTake_ReturnsCorrectSlices</code></strong></li>
+<li><strong><code>GetCourseGradeSummariesAsync_PerformsJoinAndGroupBy</code></strong></li>
+<li><strong><code>GetStudentTranscriptAsync_ReturnsMultiTableJoinedItems</code></strong></li>
+<li><strong><code>GetTotalCreditsForStudentAsync_CalculatesSumOfCredits</code></strong></li>
+<li><strong><code>GetStudentDistributionByGradeLevelAsync_GroupsAndCountsStudents</code></strong></li>
 </ul>
+</li>
+<li>הריצו את הבדיקות ב-<strong>Test Explorer</strong> (VS) או ב-<strong>Unit Tests</strong> (Rider) (ראו <a href="./00b-How-To-Run-Tests.pdf">00b-How-To-Run-Tests.pdf</a>) — <strong>כל 9 הבדיקות צריכות לעבור בירוק (<code>succeeded: 9, failed: 0</code>)!</strong></li>
+<li>להשוואה מול הפתרון המוכן: <code>git checkout step-04-queries-aggregations-join</code>.</li>
+</ol>
 <p>עברו לשלב הבא: <a href="./05-DI-And-ViewModel-Commands.pdf">05-DI-And-ViewModel-Commands.pdf</a>.</p>
 <hr />
 <h1>פרק למידה מעשי – מסך: 05-DI-And-ViewModel-Commands (פירוק לבלוקים והסבר מלא)</h1>
@@ -3757,6 +3772,12 @@ git<span class="w"> </span>checkout<span class="w"> </span>main
           for (const codeEl of table.querySelectorAll('code')) {
             codeEl.style.fontSize = '';
             codeEl.style.padding = '';
+            const txt = (codeEl.textContent || '').trim();
+            if (/\s/.test(txt) || txt.length > 32) {
+              codeEl.classList.add('code-wrap');
+            } else {
+              codeEl.classList.remove('code-wrap');
+            }
           }
 
           const parentWidth = table.parentElement ? table.parentElement.clientWidth : A4_PRINT_WIDTH;
