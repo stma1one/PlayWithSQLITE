@@ -254,7 +254,7 @@ public class BookLoan
 
 לפי הדוגמה של הספרייה ולפי תרשים ה-ERD של בית הספר בסעיף 2, פתחו כל אחד מ-4 קובצי המודל וענו על ההערות המנחות שבו:
 
-| קובץ מודל | מהו התפקיד שלו ב-ERD? | מה עליכם להוסיף? |
+| קובץ מודל | תפקיד במערכת | מה עליכם להוסיף? |
 | :--- | :--- | :--- |
 | **`Teacher.cs`** | מקביל ל-`Author` (צד ה-1) | `using`s, שם טבלה `"Teachers"`, מפתח ראשי אוטומטי, אילוצי `NotNull`/`MaxLength`, קשר `[OneToMany]` ל-`Courses` עם `CascadeOperation.All`, ו-`[Ignore]` על `DisplayInfo`. |
 | **`Course.cs`** | מקביל ל-`Book` (צד N למורה + M:N לתלמידים) | `using`s, שם טבלה `"Courses"`, מפתח ראשי, אילוצי `Title`/`Description`, `[ForeignKey]` על `TeacherId`, `[ManyToOne]` על `Teacher`, `[ManyToMany]` על `Students` דרך `Enrollment` (ללא `CascadeDelete`!), ו-`[Ignore]` על `TeacherName`. |

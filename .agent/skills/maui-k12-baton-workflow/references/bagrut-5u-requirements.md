@@ -21,12 +21,17 @@ Every project **must** satisfy all four threshold requirements or it is disquali
 
 The student must implement **at least ONE** (`>= 1`) of the following 4 AI paths (implementing one path satisfies the mandatory Section 5 threshold, and there is no restriction against implementing more than one AI path to enrich the project).
 *Rule:* Implementing Section 5 AI also counts as **1 of the required topics in Section 6**.
+*Google AI / Gemini Single Source of Truth:* When implementing Section 5 AI against Google Gemini in .NET MAUI, use the official **`Google.GenAI`** .NET SDK (**latest Stable version**, `>= 2.2.0`) and follow its official documentation at **https://googleapis.github.io/dotnet-genai/** (`Google.GenAI.Client`, `client.Models.GenerateContentAsync(...)`, and `GenerateContentConfig`).
+  - **Mobile Android Checklist for `Google.GenAI`:**
+    1. Initialize `new Client(apiKey: apiKey)` with a Gemini Developer API key (never `vertexai: true`, which requires server ADC unavailable on Android, and never hardcode a real `AIzaSy...` key in committed source files).
+    2. Confirm `<uses-permission android:name="android.permission.INTERNET" />` is present in `Platforms/Android/AndroidManifest.xml`.
+    3. Make the AI Service unit-testable in `xunit.v3` by extracting an interface (`IGeminiAiService`) for ViewModel fake testing and a pure `ParseStructuredResponse(string json)` method for testing JSON schema deserialization offline.
 
 | Path ID | Official Path Name | .NET MAUI Implementation Guidance |
 | :--- | :--- | :--- |
-| **`AI-1`** | **LLM API Integration with Structured Output (` אינטגרציית מודל שפה LLM API`)** | **Recommended for .NET MAUI.** Call a cloud or local LLM API via `HttpClient` in a dedicated `Service` class. Must define a strict output schema (`JSON Schema` / `Structured Output`) and deserialize the response (`JsonSerializer.Deserialize<T>()`) into strongly-typed C# models integrated into app logic or saved to the database (displaying raw free text alone does **not** qualify). |
-| **`AI-2`** | **Pre-Trained Models (`שילוב מודלים מוכנים מראש`)** | Non-generative analysis/recognition (OCR, object/face detection, audio analysis, classification) without training a model. In .NET MAUI, prefer cloud vision/speech REST APIs or stable cross-platform plugins (`Plugin.Maui.OCR`) in a `Service` class, and feed the structured output directly into app state/database/triggers. |
-| **`AI-3`** | **Runtime AI Agent (`סוכן בינה מלאכותית AI Agent`)** | **Recommended for .NET MAUI.** An intelligent runtime agent powered by an LLM API that accepts natural-language user input and invokes internal C# methods/services (Function/Tool Calling, dynamic scheduling, route/move calculation, or multi-step decision making). |
+| **`AI-1`** | **LLM API Integration with Structured Output (` אינטגרציית מודל שפה LLM API`)** | **Recommended for .NET MAUI.** Use `Microsoft.Extensions.AI` (`IChatClient` per https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai) with `Google.GenAI` (`.AsIChatClient("gemini-2.5-flash")` per https://googleapis.github.io/dotnet-genai/) or another supported provider (`OpenAI`, `Anthropic`, `OllamaSharp`) in a dedicated `Service` class. Define a strict output schema (`ChatResponseFormat.ForJsonSchema(...)` / `GetResponseAsync<T>`) and deserialize into strongly-typed C# models integrated into app logic or saved to the database (displaying raw free text alone does **not** qualify). |
+| **`AI-2`** | **Pre-Trained Models (`שילוב מודלים מוכנים מראש`)** | Non-generative analysis/recognition (OCR, object/face detection, audio analysis, classification) without training a model. In .NET MAUI, pass `new DataContent(bytes, mimeType)` inside a `ChatMessage` via `IChatClient` (`Google.GenAI` multimodal vision/audio), cloud vision/speech REST APIs, or stable cross-platform plugins (`Plugin.Maui.OCR`) in a `Service` class, and feed the structured output directly into app state/database/triggers. |
+| **`AI-3`** | **Runtime AI Agent (`סוכן בינה מלאכותית AI Agent`)** | **Recommended for .NET MAUI.** An intelligent runtime agent powered by `IChatClient` (`.AsBuilder().UseFunctionInvocation().Build()` + `AIFunctionFactory.Create(...)` over `Google.GenAI` or another provider) that accepts natural-language user input and invokes internal C# methods/services (Function/Tool Calling, dynamic scheduling, route/move calculation, or multi-step decision making). |
 | **`AI-4`** | **Custom ML Pipeline (`אימון מודל מותאם אישית והטמעתו`)** | End-to-end ML pipeline: dataset preparation (e.g., CSV), algorithmic training code (`ML.NET` or Python `scikit-learn` / `TensorFlow` exported to ONNX or hosted via a dedicated inference endpoint), and runtime inference integrated into the MAUI app. (No-code tools like Teachable Machine without data-processing code are **not** accepted). |
 
 ---
@@ -68,8 +73,14 @@ The student must satisfy **one** of these two combinations from Sections 9 and 1
 
 ### Section 9 Topics (Mapped to .NET MAUI):
 * **`9.1` / `9.3`** **Custom 2D Graphics (`GraphicsView` + `IDrawable` / `ICanvas`):** Custom drawing, game boards, interactive charts, or visual canvases.
+  - **Official .NET MAUI Graphics References:**
+    - https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/?view=net-maui-10.0 (`Microsoft.Maui.Graphics` Overview)
+    - https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/graphicsview?view=net-maui-10.0 (`GraphicsView` Control)
+    - https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/draw?view=net-maui-10.0 (Draw graphical objects with `ICanvas`)
 * **`9.2`** **Scheduled Notifications (`AlarmManager + Notification`):** Local scheduled notifications (`Plugin.LocalNotification` or platform notification service).
 * **`9.4`** **Maps & Location Data (`Microsoft.Maui.Controls.Maps.Map`):** Interactive map displaying pins, routes, or location-aware data.
+  - **Official .NET MAUI Map Reference:** https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/map?view=net-maui-10.0 (`Microsoft.Maui.Controls.Maps` NuGet, `.UseMauiMaps()` in `MauiProgram.cs`, `xmlns:maps="http://schemas.microsoft.com/dotnet/2021/maui/maps"`).
+  - **Google Maps Android API Key Setup (Hebrew Guide for Students):** https://developers.google.com/maps/documentation/android-sdk/get-api-key?hl=he (configure `<meta-data android:name="com.google.android.geo.API_KEY" ... />` and `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` in `Platforms/Android/AndroidManifest.xml`).
 * **`9.5`** **Continuous Location / Motion Listeners (`מאזיני מיקום / תנועה`):** Active location tracking (`Geolocation.StartListeningForegroundAsync`) or motion listeners (`Accelerometer`, `Gyroscope`, `Compass`).
 * **`9.6`** **Bluetooth (`BLE`):** Communicating with Bluetooth devices (requires physical device testing).
 * **`9.7`** **NFC:** Reading/writing NFC tags (requires physical device testing).

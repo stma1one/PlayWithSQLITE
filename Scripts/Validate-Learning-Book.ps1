@@ -1,4 +1,5 @@
 param(
+    [Parameter(Position = 0)]
     [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
     [string]$HtmlPath = "",
     [string]$PdfPath = "",
@@ -6,6 +7,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if (Test-Path -LiteralPath $ProjectRoot) { $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path }
+if ($ProjectRoot.Length -gt 3) { $ProjectRoot = $ProjectRoot.TrimEnd('\', '/') }
 $scriptPath = Join-Path $PSScriptRoot "Validate-Learning-Book.py"
 if (-not (Test-Path $scriptPath)) {
     $scriptPath = Join-Path $ProjectRoot ".agents\skills\maui-step-guide-author\scripts\validate_learning_book.py"
@@ -16,7 +19,7 @@ if (-not (Test-Path $scriptPath)) {
 }
 
 if (-not $HtmlPath) { $HtmlPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.html" }
-if (-not $PdfPath) { $PdfPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.pdf" }
+if (-not $PdfPath) { $PdfPath = Join-Path $ProjectRoot "Docs\MAUI-Learning-Book.pdf" }
 if (-not $ReportPath) { $ReportPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.validation.json" }
 
 $preFlightFailed = $false
@@ -24,7 +27,7 @@ $learningDir = Join-Path $ProjectRoot "Learning"
 $imagesDir = Join-Path $learningDir "Images"
 $guidesDir = Join-Path $learningDir "Guides"
 
-# 1. Verify Learning/MAUI-Learning-Book.pdf exists, is non-empty, and is up to date
+# 1. Verify Docs/MAUI-Learning-Book.pdf exists, is non-empty, and is up to date
 if (-not (Test-Path -LiteralPath $PdfPath) -or ((Get-Item -LiteralPath $PdfPath).Length -eq 0)) {
     Write-Host "[MISSING PDF] $PdfPath does not exist or is empty. Run python .\Scripts\Generate-Learning-Book-Pdf.py before claiming Status: COMPLETE." -ForegroundColor Red
     $preFlightFailed = $true
@@ -128,7 +131,20 @@ if (Test-Path -LiteralPath $diagramsDir) {
     }
 }
 
-python $scriptPath --html $HtmlPath --pdf $PdfPath --report $ReportPath --project-root $ProjectRoot
+$pyExe = $null
+foreach ($candidate in @("python", "python3", "py")) {
+    foreach ($cmd in @(Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue)) {
+        if ($cmd.Source -match '[\\/]Microsoft[\\/]WindowsApps[\\/]') { continue }
+        try {
+            & $cmd.Source -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+            if ($LASTEXITCODE -eq 0) { $pyExe = $cmd.Source; break }
+        } catch {}
+    }
+    if ($pyExe) { break }
+}
+if (-not $pyExe) { $pyExe = "python" }
+
+& $pyExe $scriptPath --html $HtmlPath --pdf $PdfPath --report $ReportPath --project-root $ProjectRoot
 if ($LASTEXITCODE -ne 0 -or $preFlightFailed) {
     exit 1
 }

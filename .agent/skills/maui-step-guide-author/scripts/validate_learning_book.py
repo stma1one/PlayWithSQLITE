@@ -7,6 +7,9 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 
@@ -39,6 +42,10 @@ DEFAULT_PLACEHOLDERS = (
     "<a safe extension with a verification criterion>",
     "<official documentation used for a high-friction API or code/control>",
     "TODO: replace",
+    "MAUI-Agent-Mode.json",
+    "maui-k12-baton-workflow",
+    "maui-step-guide-author",
+    "@startuml",
 )
 
 
@@ -49,6 +56,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--report", required=True, help="JSON validation report destination")
     parser.add_argument("--project-root", default="", help="Optional project root for screen-image and PDF freshness checks")
     parser.add_argument("--placeholder", action="append", default=[], help="Additional token that must not appear in final output")
+    parser.add_argument("--offline", "--skip-link-check", dest="offline", action="store_true", help="Skip live HTTP reachability checks for external links (syntax and clickable <a> checks still run)")
     return parser.parse_args()
 
 
@@ -76,7 +84,7 @@ def validate_screens_and_pdf_freshness(project_root: Path, pdf_path: Path) -> li
                 issues.append(
                     {
                         "kind": "stale-pdf",
-                        "message": f"Learning/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
+                        "message": f"Docs/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
                     }
                 )
 
@@ -197,12 +205,28 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1280, "height": 1800}, device_scale_factor=1)
+        # Validate at exact A4 printable width (210mm - 2 * 14mm margins = 182mm ~= 688px at 96 DPI)
+        page = browser.new_page(viewport={"width": 688, "height": 1000}, device_scale_factor=1)
         page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
         page.emulate_media(media="print")
+        page.evaluate("() => (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve()")
+        page.evaluate("() => { window.dispatchEvent(new Event('beforeprint')); }")
         issues = page.evaluate(
             """() => {
                 const issues = [];
+                const viewportWidth = document.documentElement.clientWidth || 688;
+
+                function countVisualLines(rectList) {
+                    const lineTops = [];
+                    for (const r of rectList) {
+                        if (r.width < 0.5 || r.height < 0.5) continue;
+                        if (!lineTops.some(top => Math.abs(top - r.top) <= 2.5)) {
+                            lineTops.push(r.top);
+                        }
+                    }
+                    return lineTops.length;
+                }
+
                 for (const image of document.querySelectorAll('img')) {
                     if (!image.complete || image.naturalWidth === 0 || image.naturalHeight === 0) {
                         issues.push({ kind: 'image-not-rendered', message: image.getAttribute('src') || '(missing src)' });
@@ -217,9 +241,176 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                         issues.push({ kind: 'vertical-clipping', message: element.tagName.toLowerCase(), className: element.className });
                     }
                 }
+
+                // Table column clipping & unbroken method/column identifier checks
+                const identTokenRe = /[A-Za-z_][A-Za-z0-9_.*<>()\\[\\]-]{2,}/g;
+                const anyWordRe = /\\S+/g;
+                const reportedWraps = new Set();
+
+                for (const table of document.querySelectorAll('table')) {
+                    const tableRect = table.getBoundingClientRect();
+                    if (tableRect.width > viewportWidth + 2 || tableRect.right > viewportWidth + 2 || tableRect.left < -2) {
+                        const headerPreview = Array.from(table.querySelectorAll('th')).map(h => h.textContent.trim()).join(' | ').slice(0, 100);
+                        issues.push({
+                            kind: 'table-column-clipped',
+                            message: `Table exceeds A4 printable width (${Math.round(tableRect.width)}px > ${viewportWidth}px): ${headerPreview}`,
+                        });
+                    }
+
+                    for (const cell of table.querySelectorAll('th, td')) {
+                        const cellRect = cell.getBoundingClientRect();
+                        const cellText = (cell.textContent || '').trim();
+                        if (cell.scrollWidth > cell.clientWidth + 2 || cellRect.right > viewportWidth + 2 || cellRect.left < -2) {
+                            issues.push({
+                                kind: 'table-column-clipped',
+                                message: `Table ${cell.tagName.toLowerCase()} column clipped/overflowed: '${cellText.slice(0, 60)}'`,
+                            });
+                        }
+
+                        // 1. Check <code> elements inside table cells (method names, column names, identifiers)
+                        for (const codeEl of cell.querySelectorAll('code')) {
+                            const codeText = (codeEl.textContent || '').trim();
+                            if (!codeText || /\\s/.test(codeText)) continue;
+                            const range = document.createRange();
+                            range.selectNodeContents(codeEl);
+                            if (countVisualLines(range.getClientRects()) > 1) {
+                                const key = 'code:' + codeText;
+                                if (!reportedWraps.has(key)) {
+                                    reportedWraps.add(key);
+                                    issues.push({
+                                        kind: 'table-identifier-wrapped',
+                                        message: `Method/column identifier wrapped across lines in table cell: '${codeText}'`,
+                                    });
+                                }
+                            }
+                        }
+
+                        // 2. Check plain text nodes inside <th> (column names) and <td> (method/column identifiers)
+                        const isHeader = cell.tagName.toLowerCase() === 'th';
+                        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+                        let node;
+                        while ((node = walker.nextNode())) {
+                            if (node.parentElement && node.parentElement.closest('code')) continue;
+                            const val = node.nodeValue || '';
+                            const regex = isHeader ? anyWordRe : identTokenRe;
+                            regex.lastIndex = 0;
+                            let match;
+                            while ((match = regex.exec(val)) !== null) {
+                                const token = match[0];
+                                const range = document.createRange();
+                                range.setStart(node, match.index);
+                                range.setEnd(node, match.index + token.length);
+                                if (countVisualLines(range.getClientRects()) > 1) {
+                                    const key = (isHeader ? 'th:' : 'td:') + token;
+                                    if (!reportedWraps.has(key)) {
+                                        reportedWraps.add(key);
+                                        issues.push({
+                                            kind: 'table-identifier-wrapped',
+                                            message: `Table ${isHeader ? 'column name' : 'method/column identifier'} broke across lines: '${token}'`,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
                     issues.push({ kind: 'document-overflow', message: 'The generated book is wider than the print viewport.' });
                 }
+
+                // UML / ERD diagram page-split prevention check (single A4 printable height ~= 994px; cap at 930px so no UML class or ERD slices across two pages; code blocks are allowed to span pages)
+                const A4_MAX_DIAGRAM_HEIGHT = 930;
+                for (const diag of document.querySelectorAll('img, svg, .diagram-block, .uml-diagram, .erd-diagram, .uml-class-card, .erd-entity-card')) {
+                    const rect = diag.getBoundingClientRect();
+                    if (rect.height > A4_MAX_DIAGRAM_HEIGHT) {
+                        const label = diag.getAttribute('alt') || diag.getAttribute('src') || diag.className || diag.tagName.toLowerCase();
+                        issues.push({
+                            kind: 'diagram-page-split-risk',
+                            message: `UML/ERD diagram or image exceeds single A4 page height (${Math.round(rect.height)}px > ${A4_MAX_DIAGRAM_HEIGHT}px) and will split across two pages: '${String(label).slice(0, 80)}'`,
+                        });
+                    }
+                    const style = getComputedStyle(diag);
+                    const isStructuredDiag = diag.matches('.diagram-block, .uml-diagram, .erd-diagram, .uml-class-card, .erd-entity-card');
+                    if (isStructuredDiag && style.breakInside !== 'avoid' && style.pageBreakInside !== 'avoid') {
+                        issues.push({
+                            kind: 'diagram-page-split-risk',
+                            message: `UML/ERD block lacks 'break-inside: avoid' and may split a class or entity across pages: '${diag.className}'`,
+                        });
+                    }
+                }
+
+                // Clickable links check: catch bare unlinked URLs in prose/tables outside <a>, <code>, <pre>, <script>, <style>
+                const bareUrlRe = /https?:\\/\\/[^\\s<>"']+/g;
+                const reportedBareUrls = new Set();
+                if (document.body) {
+                    const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                    let tNode;
+                    while ((tNode = textWalker.nextNode())) {
+                        const parent = tNode.parentElement;
+                        if (!parent || parent.closest('a, code, pre, script, style')) continue;
+                        const textVal = tNode.nodeValue || '';
+                        bareUrlRe.lastIndex = 0;
+                        let uMatch;
+                        while ((uMatch = bareUrlRe.exec(textVal)) !== null) {
+                            const rawUrl = uMatch[0];
+                            if (!reportedBareUrls.has(rawUrl)) {
+                                reportedBareUrls.add(rawUrl);
+                                issues.push({
+                                    kind: 'unlinked-bare-url',
+                                    message: `Bare URL is plain text instead of a clickable <a href> link: '${rawUrl}'`,
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // Anchor link syntax validation
+                for (const anchor of document.querySelectorAll('a[href]')) {
+                    const href = (anchor.getAttribute('href') || '').trim();
+                    if (!href || href === '#') {
+                        issues.push({ kind: 'invalid-link', message: `Empty or placeholder anchor href: '${href}'` });
+                        continue;
+                    }
+                    if (/^https?:\\/\\//i.test(href)) {
+                        if (/\\s/.test(href) || (href.endsWith(')') && !href.includes('('))) {
+                            issues.push({ kind: 'invalid-link', message: `Malformed external URL in <a href>: '${href}'` });
+                            continue;
+                        }
+                        try {
+                            const parsed = new URL(href);
+                            if (!parsed.hostname || !parsed.hostname.includes('.')) {
+                                if (parsed.hostname !== 'localhost') {
+                                    issues.push({ kind: 'invalid-link', message: `External URL missing valid host: '${href}'` });
+                                }
+                            }
+                        } catch {
+                            issues.push({ kind: 'invalid-link', message: `Unparseable URL in <a href>: '${href}'` });
+                        }
+                    }
+                }
+
+                // Raw Mermaid source leak check: Mermaid diagrams must be rendered as visual images in PDF, never raw code
+                for (const unrendered of document.querySelectorAll('.mermaid-render-target')) {
+                    issues.push({
+                        kind: 'raw-mermaid-in-pdf',
+                        message: 'Unrendered Mermaid diagram placeholder found in HTML/PDF; render Mermaid to PNG image.',
+                    });
+                }
+                const rawMermaidRe = /^\\s*(?:flowchart\\s+(?:TD|TB|LR|RL|BT)|graph\\s+(?:TD|TB|LR|RL|BT)|classDiagram|erDiagram|sequenceDiagram|stateDiagram(?:-v2)?)\\b/i;
+                for (const block of document.querySelectorAll('.code-block, pre')) {
+                    const langBadge = block.querySelector ? block.querySelector('.code-lang') : null;
+                    const langText = langBadge ? (langBadge.textContent || '').trim().toUpperCase() : '';
+                    const preEl = block.tagName.toLowerCase() === 'pre' ? block : block.querySelector('pre');
+                    const preText = preEl ? (preEl.textContent || '') : '';
+                    if (langText === 'MERMAID' || rawMermaidRe.test(preText)) {
+                        issues.push({
+                            kind: 'raw-mermaid-in-pdf',
+                            message: 'Raw Mermaid source code detected in PDF HTML; Mermaid blocks must be converted into visual images (keep raw Mermaid only in Learning/*.md).',
+                        });
+                    }
+                }
+
                 return issues;
             }"""
         )
@@ -227,7 +418,53 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
     return issues
 
 
-def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str, object]]:
+def validate_external_links(html_path: Path, offline: bool = False) -> list[dict[str, object]]:
+    """Verify external http(s):// <a href> URLs are syntactically valid and reachable when online."""
+    issues: list[dict[str, object]] = []
+    if not html_path.is_file():
+        return issues
+
+    html_text = html_path.read_text(encoding="utf-8", errors="ignore")
+    hrefs = sorted(set(re.findall(r'<a\b[^>]*\bhref\s*=\s*"(https?://[^"]+)"', html_text, re.IGNORECASE)))
+    if not hrefs or offline:
+        return issues
+
+    skip_hosts = {"localhost", "127.0.0.1", "0.0.0.0", "10.0.2.2", "example.com", "www.example.com"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; MAUI-Learning-Book-Validator/1.5.8)"}
+
+    for url in hrefs:
+        parsed = urllib.parse.urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if not host or host in skip_hosts or host.endswith(".local"):
+            continue
+        status_code: int | None = None
+        last_error: str | None = None
+        for method in ("HEAD", "GET"):
+            try:
+                req = urllib.request.Request(url, headers=headers, method=method)
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    status_code = getattr(resp, "status", 200)
+                    break
+            except urllib.error.HTTPError as http_err:
+                status_code = http_err.code
+                if method == "HEAD" and http_err.code in (403, 405, 501):
+                    continue
+                break
+            except Exception as err:
+                last_error = str(err)
+                break
+
+        if status_code is not None:
+            # 404 / 410 / 400 indicate broken URLs; 403 / 429 may be anti-bot gates on valid docs
+            if status_code in (400, 404, 410) or status_code >= 500:
+                issues.append({"kind": "broken-link", "message": f"External link returned HTTP {status_code}: {url}"})
+        elif last_error:
+            issues.append({"kind": "broken-link", "message": f"External link unreachable ({last_error}): {url}"})
+
+    return issues
+
+
+def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...], html_path: Path | None = None) -> list[dict[str, object]]:
     try:
         try:
             import pymupdf as fitz
@@ -244,12 +481,18 @@ def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str
     if document.page_count == 0:
         issues.append({"kind": "empty-pdf", "message": "The PDF has no pages."})
 
+    pdf_uri_links: set[str] = set()
     for index, page in enumerate(document, start=1):
         page_text = page.get_text("text")
         blocks = page.get_text("blocks")
         has_images = bool(page.get_images(full=True))
         if not page_text.strip() and not has_images:
             issues.append({"kind": "blank-page", "page": index, "message": "The page has no text or images."})
+
+        for link in page.get_links():
+            uri = link.get("uri")
+            if isinstance(uri, str) and uri.strip():
+                pdf_uri_links.add(uri.strip())
 
         for block in blocks:
             x0, y0, x1, y1, text, *_ = block
@@ -261,6 +504,18 @@ def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str
                 issues.append({"kind": "placeholder", "page": index, "message": placeholder})
 
     document.close()
+
+    if html_path is not None and html_path.is_file():
+        html_text = html_path.read_text(encoding="utf-8", errors="ignore")
+        html_ext_links = set(re.findall(r'<a\b[^>]*\bhref\s*=\s*"(https?://[^"]+)"', html_text, re.IGNORECASE))
+        if html_ext_links and not pdf_uri_links:
+            issues.append(
+                {
+                    "kind": "pdf-missing-link-annotations",
+                    "message": "HTML contains external <a href> links, but the compiled PDF has zero clickable URI link annotations.",
+                }
+            )
+
     return issues
 
 
@@ -273,7 +528,7 @@ def main() -> int:
 
     if args.project_root:
         project_root = Path(args.project_root).resolve()
-    elif pdf_path.parent.name.lower() == "learning":
+    elif pdf_path.parent.name.lower() in {"learning", "docs"}:
         project_root = pdf_path.parent.parent.resolve()
     else:
         project_root = Path.cwd().resolve()
@@ -282,7 +537,8 @@ def main() -> int:
     report["issues"].extend(validate_screens_and_pdf_freshness(project_root, pdf_path))
     try:
         report["issues"].extend(validate_html(html_path))
-        report["issues"].extend(validate_pdf(pdf_path, tuple(DEFAULT_PLACEHOLDERS) + tuple(args.placeholder)))
+        report["issues"].extend(validate_external_links(html_path, offline=args.offline))
+        report["issues"].extend(validate_pdf(pdf_path, tuple(DEFAULT_PLACEHOLDERS) + tuple(args.placeholder), html_path=html_path))
     except RuntimeError as error:
         report["issues"].append({"kind": "dependency", "message": str(error)})
 
