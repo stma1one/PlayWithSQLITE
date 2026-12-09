@@ -19,7 +19,7 @@ flowchart TD
 ```
 
 ### פרומפט שמור ליצירת תרשים זרימת המסכים בעיצוב גרפי:
-> צור תרשים זרימת מסכים (Screen Flow Diagram) נקי וברור עבור אפליקציית .NET MAUI. מסך הפתיחה וההיררכיה הראשיים מנוהלים ב-`AppShell`, והמסכים בפרויקט הם: `CoursesPage, MainPage, ReportsPage, StudentsPage, TeachersPage`. הצג חיצים ברורים למעברי הניווט (`Shell.Current.GoToAsync`) בין המסכים לפי מבנה ה-Mermaid שלעיל.
+> צור תרשים זרימת מסכים (Screen Flow Diagram) נקי וברור עבור אפליקציית .NET MAUI. מסך הפתיחה וההיררכיה הראשיים מנוהלים ב-`AppShell`, והמסכים בפרויקט הם: `CoursesPage, ReportsPage, StudentsPage, TeachersPage`. הצג חיצים ברורים למעברי הניווט (`Shell.Current.GoToAsync`) בין המסכים לפי מבנה ה-Mermaid שלעיל.
 
 ---
 
@@ -32,7 +32,7 @@ classDiagram
   direction TB
   class AppShell {
   }
-  class MainPage {
+  class Constants {
   }
   class Course {
     +int Id
@@ -92,7 +92,6 @@ classDiagram
     +List~Course~ Courses
   }
   class DatabaseService {
-    +InitializeAsync() Task
     +ClearAllDataAsync() Task
     +SeedSampleDataAsync() Task
     +GetTeachersAsync() Task~List~Teacher~~
@@ -100,6 +99,7 @@ classDiagram
     +SaveTeacherAsync() Task~int~
     +DeleteTeacherAsync() Task~int~
     +GetCoursesAsync() Task~List~Course~~
+    +GetCourseByIdAsync() Task~Course?~
   }
   class IDatabaseService {
     <<interface>>
@@ -109,34 +109,34 @@ classDiagram
   class CoursesViewModel {
     +ObservableCollection~Course~ Courses
     +ObservableCollection~Teacher~ Teachers
-    +ICommand LoadCoursesCommand
-    +ICommand AddCourseCommand
-    +ICommand DeleteCourseCommand
+    +ICommand? LoadCoursesCommand
+    +ICommand? AddCourseCommand
+    +ICommand? DeleteCourseCommand
     +LoadCoursesAsync() Task
   }
   class ReportsViewModel {
     +ObservableCollection~CourseGradeSummary~ CourseSummaries
     +ObservableCollection~GradeLevelCount~ GradeDistributions
-    +ICommand LoadReportsCommand
-    +ICommand SeedDataCommand
-    +ICommand ClearDataCommand
+    +ICommand? LoadReportsCommand
+    +ICommand? SeedDataCommand
+    +ICommand? ClearDataCommand
     +LoadReportsAsync() Task
   }
   class StudentsViewModel {
     +ObservableCollection~Student~ Students
     +ObservableCollection~StudentTranscriptItem~ SelectedStudentTranscript
-    +ICommand LoadStudentsCommand
-    +ICommand NextPageCommand
-    +ICommand PrevPageCommand
-    +ICommand AddStudentCommand
-    +ICommand DeleteStudentCommand
+    +ICommand? LoadStudentsCommand
+    +ICommand? NextPageCommand
+    +ICommand? PrevPageCommand
+    +ICommand? AddStudentCommand
+    +ICommand? DeleteStudentCommand
     +LoadStudentsAsync() Task
   }
   class TeachersViewModel {
     +ObservableCollection~Teacher~ Teachers
-    +ICommand LoadTeachersCommand
-    +ICommand AddTeacherCommand
-    +ICommand DeleteTeacherCommand
+    +ICommand? LoadTeachersCommand
+    +ICommand? AddTeacherCommand
+    +ICommand? DeleteTeacherCommand
     +LoadTeachersAsync() Task
   }
   class CoursesPage {
@@ -147,20 +147,6 @@ classDiagram
   }
   class TeachersPage {
   }
-  class ArchitectureSmokeTests {
-    +TestHarness_WhenInitialized_PassesSanityCheck() void
-  }
-  class DatabaseServiceTests {
-    +InitializeAsync() Task
-    +DisposeAsync() Task
-    +GetTeachersAsync_ReturnsSeededTeachers() Task
-    +GetCoursesAsync_WithRelations_LoadsTeacherDetails() Task
-    +Pagination_SkipAndTake_ReturnsCorrectSlices() Task
-    +GetCourseGradeSummariesAsync_PerformsJoinAndGroupBy() Task
-    +GetStudentTranscriptAsync_ReturnsMultiTableJoinedItems() Task
-    +GetTotalCreditsForStudentAsync_CalculatesSumOfCredits() Task
-  }
-  ContentPage <|-- MainPage
   IDatabaseService <|-- DatabaseService
   INotifyPropertyChanged <|-- BaseViewModel
   BaseViewModel <|-- CoursesViewModel
